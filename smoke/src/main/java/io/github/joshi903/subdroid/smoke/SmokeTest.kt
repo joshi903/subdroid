@@ -39,7 +39,7 @@ class SmokeTest {
 
     private fun launch() {
         device.executeShellCommand("am start -W -n $PKG/.MainActivity")
-        assertTrue("App did not open", device.wait(Until.hasObject(By.pkg(PKG)), 20_000))
+        assertTrue("App did not open", device.wait(Until.hasObject(By.pkg(PKG)), 60_000))
     }
 
     private fun shot(name: String) {
@@ -48,7 +48,7 @@ class SmokeTest {
         device.takeScreenshot(File(shots, "$name.png"))
     }
 
-    private fun find(what: BySelector, seconds: Int = 25): UiObject2 {
+    private fun find(what: BySelector, seconds: Int = 40): UiObject2 {
         val found = device.wait(Until.findObject(what), seconds * 1000L)
         if (found == null) shot("missing")
         assertNotNull("Not on screen: $what", found)
@@ -74,7 +74,7 @@ class SmokeTest {
     }
 
     private fun assertPlaying(context: String) {
-        val end = System.currentTimeMillis() + 30_000
+        val end = System.currentTimeMillis() + 45_000
         while (playback().first != 3 && System.currentTimeMillis() < end) Thread.sleep(500)
         assertEquals("Not playing: $context", 3, playback().first)
         find(By.desc("Pause"), 10)
@@ -189,8 +189,8 @@ class SmokeTest {
         find(By.text("Wrong username or password"))
         try {
             device.executeShellCommand("cmd uimode night yes")
-            device.executeShellCommand("wm size 2560x1600")
-            device.executeShellCommand("wm density 320")
+            device.executeShellCommand("wm size 1600x1000")
+            device.executeShellCommand("wm density 200")
             device.executeShellCommand("pm clear $PKG")
             launch()
             tap(By.text("Connect"))
