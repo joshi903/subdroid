@@ -13,37 +13,52 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew testDebugUnitTest lintRelease assembleRelease
-      - uses: actions/upload-artifact@v4
-        with: { name: subdroid-apk, path: app/build/outputs/apk/release/*.apk }
+      - run: ./gradlew testDebugUnitTest lintRelease
 
-  # Plays real music on an emulator.
-  smoke:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:assembleRelease :smoke:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: app/build/outputs/apk/release/*.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: smoke, path: smoke/build/outputs/apk/release/*.apk }
+
+  # Plays real music on an emulator.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { test: [listening, wrongPasswordAndLargeScreen] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: apks }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - run: ./gradlew :app:assembleRelease :smoke:assembleRelease
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          disk-size: 4096M # the default does not fit on the runner
+          emulator-boot-timeout: 300
           disable-animations: false
-          script: ./gradlew :smoke:connectedReleaseAndroidTest || { adb logcat -d -b main,crash | grep -iE "AndroidRuntime|subdroid|ExoPlayer|TestRunner" | tail -300 > logcat.txt; exit 1; }
+          script: .github/smoke.sh ${{ matrix.test }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke
+          name: result-${{ matrix.test }}
           path: |
+            shots
+            result.txt
             logcat.txt
-            smoke/build/outputs/connected_android_test_additional_output/**
-            smoke/build/reports/androidTests/**

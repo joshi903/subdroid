@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
@@ -46,11 +47,13 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -95,10 +98,10 @@ import kotlinx.serialization.Serializable
 @Serializable object SettingsRoute
 
 /** What any screen may need: the player, navigation and the song menu. */
-class Ui(val player: PlayerViewModel, private val nav: NavHostController) {
+class Ui(val player: PlayerViewModel, private val nav: NavHostController, playerOpen: MutableState<Boolean>) {
     var menu by mutableStateOf<SongMenu?>(null)
     var addToPlaylist by mutableStateOf<List<Song>?>(null)
-    var playerOpen by mutableStateOf(false)
+    var playerOpen by playerOpen
 
     fun open(route: Any) {
         playerOpen = false
@@ -130,7 +133,8 @@ private val Tabs = listOf(
 fun Shell() {
     val player = viewModel<PlayerViewModel>()
     val nav = rememberNavController()
-    val ui = remember(player, nav) { Ui(player, nav) }
+    val playerOpen = rememberSaveable { mutableStateOf(false) } // survives rotation
+    val ui = remember(player, nav) { Ui(player, nav, playerOpen) }
     val snackbar = remember { SnackbarHostState() }
     val entry by nav.currentBackStackEntryAsState()
     val selected = { tab: Tab -> entry?.destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
@@ -169,7 +173,6 @@ fun Shell() {
                         ),
                     ) {
                         Screens(nav)
-                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                     }
                     AnimatedVisibility(hasSong && !expanded) {
                         MiniPlayer(if (medium) Modifier.navigationBarsPadding() else Modifier) { ui.playerOpen = true }
@@ -189,6 +192,8 @@ fun Shell() {
                 if (expanded && hasSong) NowPlaying(Modifier.width(400.dp).fillMaxHeight(), onClose = null)
             }
             if (!expanded && hasSong) PlayerSheet(constraints.maxHeight.toFloat())
+            // At the top, clear of the player controls and the mini player.
+            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
         SongMenuSheet()
         AddToPlaylistSheet()
