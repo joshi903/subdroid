@@ -1,6 +1,7 @@
 package io.github.joshi903.subdroid.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -34,12 +36,17 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -49,17 +56,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joshi903.subdroid.R
 import io.github.joshi903.subdroid.Song
 import io.github.joshi903.subdroid.app
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -69,6 +87,7 @@ fun LibraryScreen() {
     val playlists by app.store.playlists.collectAsStateWithLifecycle()
     val albums by app.store.savedAlbums.collectAsStateWithLifecycle()
     val recent by app.store.recent.collectAsStateWithLifecycle()
+    val downloads by app.downloads.songs.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
     var naming by remember { mutableStateOf(false) }
 
@@ -85,6 +104,9 @@ fun LibraryScreen() {
         }
         item {
             LibraryCard("History", if (recent.isEmpty()) "Nothing yet" else "Recent and most played", R.drawable.ic_history, c.secondaryContainer, c.onSecondaryContainer) { ui.open(HistoryRoute) }
+        }
+        item(span = { GridItemSpan(if (maxLineSpan == 2) 2 else 1) }) {
+            LibraryCard("Downloads", if (downloads.isEmpty()) "Listen without a connection" else count(downloads.values.count { it.done }, "song"), R.drawable.ic_download, c.primaryContainer, c.onPrimaryContainer) { ui.open(DownloadsRoute) }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             SectionTitle("Playlists", Modifier.offset(x = (-10).dp)) {
@@ -145,12 +167,59 @@ private fun Mosaic(covers: List<String>, modifier: Modifier = Modifier) {
 fun LikedScreen() {
     val ui = LocalUi.current
     val liked by app.store.liked.collectAsStateWithLifecycle()
-    Page("Liked songs", if (liked.isEmpty()) null else "${count(liked.size, "song")} • ${length(liked.sumOf { it.duration })}") { padding ->
+    Page(
+        "Liked songs",
+        if (liked.isEmpty()) null else "${count(liked.size, "song")} • ${length(liked.sumOf { it.duration })}",
+        actions = { DownloadButton(liked, "liked songs") },
+    ) { padding ->
         LazyColumn(contentPadding = padding) {
             if (liked.isEmpty()) item { Message("Songs you like show up here. Tap the heart in the player.", icon = R.drawable.ic_favorite) }
             else item { PlayShuffle({ ui.player.play(liked) }, { ui.player.play(liked.shuffled()) }, Modifier.padding(16.dp)) }
             songs(liked)
         }
+    }
+}
+
+/** Songs of an album stay together and in order. */
+val AlbumOrder = compareBy<Song>({ it.album }, { it.albumId }, { it.discNumber }, { it.track })
+
+@Composable
+fun DownloadsScreen() {
+    val ui = LocalUi.current
+    val saved by app.downloads.songs.collectAsStateWithLifecycle()
+    val (done, open) = remember(saved) { saved.values.partition { it.done }.let { (a, b) -> a.map { it.song }.sortedWith(AlbumOrder) to b.map { it.song }.sortedWith(AlbumOrder) } }
+    val status by produceState(emptyMap<String, String>(), saved) {
+        while (open.isNotEmpty()) {
+            value = app.downloads.status()
+            delay(1000)
+        }
+    }
+    val size by produceState(0L, saved) { value = withContext(Dispatchers.IO) { app.downloads.size } }
+    var removing by remember { mutableStateOf(false) }
+    Page(
+        "Downloads",
+        if (saved.isEmpty()) null else "${count(done.size, "song")} • ${size / 1_000_000} MB",
+        actions = {
+            if (saved.isNotEmpty()) IconButton({ removing = true }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_delete, "Remove all downloads") }
+        },
+    ) { padding ->
+        LazyColumn(contentPadding = padding) {
+            if (saved.isEmpty()) item { Message("Tap the download button on an album, a playlist or your liked songs to hear them without a connection.", icon = R.drawable.ic_download) }
+            if (done.isNotEmpty()) item { PlayShuffle({ ui.player.play(done) }, { ui.player.play(done.shuffled()) }, Modifier.padding(16.dp)) }
+            if (open.isNotEmpty()) {
+                item {
+                    SectionTitle("On the way") {
+                        if (saved.values.any { it.failed }) TextButton({ app.downloads.add(open) }, shapes = ButtonDefaults.shapes()) { Text("Try again") }
+                    }
+                }
+                songs(open) { status[open[it].id].orEmpty() }
+                if (done.isNotEmpty()) item { SectionTitle("Ready") }
+            }
+            songs(done)
+        }
+    }
+    if (removing) ConfirmDialog("Remove all downloads?", "This frees the space on this phone. You can still stream the music.", "Remove", { removing = false }) {
+        app.downloads.remove(saved.keys)
     }
 }
 
@@ -188,6 +257,7 @@ fun PlaylistScreen(id: Long) {
         if (list.isEmpty()) null else "${count(list.size, "song")} • ${length(list.sumOf { it.duration })}",
         actions = {
             Row {
+                DownloadButton(list, "playlist")
                 IconButton({ renaming = true }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_edit, "Rename playlist") }
                 IconButton({ deleting = true }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_delete, "Delete playlist") }
             }
@@ -254,7 +324,9 @@ fun SongMenuSheet() {
     val liked by app.store.liked.collectAsStateWithLifecycle()
     val isLiked = liked.any { it.id == song.id }
     val pick = { action: () -> Unit -> { ui.menu = null; action() } }
-    ModalBottomSheet({ ui.menu = null }) {
+    val downloads by app.downloads.songs.collectAsStateWithLifecycle()
+    val download = downloads[song.id]
+    ModalBottomSheet({ ui.menu = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Cover(song.coverArt, Modifier.size(64.dp))
@@ -263,14 +335,66 @@ fun SongMenuSheet() {
                     Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            VolumeSlider(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
             SheetRow(if (isLiked) "Unlike" else "Like", if (isLiked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite, pick { app.store.setLiked(song, !isLiked) })
             SheetRow("Play next", R.drawable.ic_playlist_play, pick { ui.player.playNext(song) })
             SheetRow("Add to queue", R.drawable.ic_queue_music, pick { ui.player.addToQueue(listOf(song)) })
             SheetRow("Add to playlist", R.drawable.ic_playlist_add, pick { ui.addToPlaylist = listOf(song) })
+            when {
+                download == null -> SheetRow("Download", R.drawable.ic_download, pick { app.downloads.add(listOf(song)) })
+                download.failed -> SheetRow("Try to download again", R.drawable.ic_download, pick { app.downloads.add(listOf(song)) })
+                else -> SheetRow(if (download.done) "Remove download" else "Cancel download", R.drawable.ic_download_done, pick { app.downloads.remove(listOf(song.id)) })
+            }
             song.albumId?.let { SheetRow("Go to album", R.drawable.ic_album, pick { ui.open(AlbumRoute(it)) }) }
             song.artistId?.let { SheetRow("Go to artist", R.drawable.ic_artist, pick { ui.open(ArtistRoute(it)) }) }
             menu.onRemove?.let { SheetRow("Remove from this list", R.drawable.ic_playlist_remove, pick(it)) }
         }
+    }
+}
+
+/** The app's own volume, on top of the phone's. */
+@Composable
+private fun VolumeSlider(modifier: Modifier) {
+    val volume by app.prefs.volume.collectAsStateWithLifecycle()
+    val percent = "${(volume * 100).roundToInt()}%"
+    val mute = painterResource(if (volume == 0f) R.drawable.ic_volume_off else R.drawable.ic_volume_up)
+    val onActive = MaterialTheme.colorScheme.onPrimary
+    val onInactive = MaterialTheme.colorScheme.onSecondaryContainer
+    Column(modifier) {
+        Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Volume in Subdroid", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
+            Text(percent, style = MaterialTheme.typography.titleSmallEmphasized.copy(fontFeatureSettings = "tnum"))
+        }
+        val touch = remember { MutableInteractionSource() }
+        val state = remember { SliderState() }
+        SideEffect { state.value = volume }
+        Slider(
+            state = state,
+            onValueChange = app.prefs::setVolume,
+            modifier = Modifier.semantics {
+                contentDescription = "Volume in Subdroid"
+                stateDescription = percent
+            },
+            interactionSource = touch,
+            thumb = { SliderDefaults.Thumb(touch, thumbSize = DpSize(4.dp, 68.dp)) },
+            track = {
+                SliderDefaults.Track(
+                    it,
+                    trackCornerSize = 16.dp,
+                    modifier = Modifier.height(56.dp).drawWithContent {
+                        drawContent()
+                        // The icon sits in the filled part and moves over to the empty part when there's no room left.
+                        val icon = 24.dp.toPx()
+                        val margin = 16.dp.toPx()
+                        val filled = size.width * state.value
+                        val fits = filled > icon + margin * 2
+                        translate(if (fits) margin else filled + margin, (size.height - icon) / 2) {
+                            with(mute) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(if (fits) onActive else onInactive)) }
+                        }
+                    },
+                )
+            },
+        )
     }
 }
 

@@ -48,10 +48,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.joshi903.subdroid.Album
 import io.github.joshi903.subdroid.Loader
 import io.github.joshi903.subdroid.R
 import io.github.joshi903.subdroid.app
 import io.github.joshi903.subdroid.friendly
+import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -61,7 +63,16 @@ import kotlinx.coroutines.launch
 fun AlbumScreen(id: String) {
     val ui = LocalUi.current
     val api = app.api ?: return
-    val loader = viewModel(key = "album-$id") { Loader { api.album(id) } }
+    val loader = viewModel(key = "album-$id") { Loader {
+        try {
+            api.album(id)
+        } catch (e: IOException) {
+            // Offline, the downloaded part of the album is better than nothing.
+            val songs = app.downloads.songs.value.values.filter { it.done && it.song.albumId == id }.map { it.song }.sortedWith(AlbumOrder)
+            val first = songs.firstOrNull() ?: throw e
+            Album(id, first.album, first.artist, first.artistId, first.coverArt, songs.size, songs.sumOf { it.duration }, song = songs)
+        }
+    } }
     val saved by app.store.savedAlbums.collectAsStateWithLifecycle()
     val album = loader.data
     CoverTheme(album?.coverArt) {
@@ -74,6 +85,7 @@ fun AlbumScreen(id: String) {
                     navigationIcon = { BackButton(ui::back) },
                     actions = {
                         if (album != null) {
+                            DownloadButton(album.song, "album")
                             IconButton({ ui.player.addToQueue(album.song) }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_queue_music, "Add album to queue") }
                             IconButton({ ui.addToPlaylist = album.song }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_playlist_add, "Add album to playlist") }
                             val isSaved = saved.any { it.id == id }

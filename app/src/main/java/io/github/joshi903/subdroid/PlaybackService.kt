@@ -3,9 +3,7 @@ package io.github.joshi903.subdroid
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.os.Bundle
-import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -14,9 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceBitmapLoader
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
@@ -26,7 +22,6 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,10 +31,6 @@ import kotlinx.coroutines.launch
 
 private const val SONG = "song"
 private val LIKE = SessionCommand("like", Bundle.EMPTY)
-
-/** Internal addresses, so login tokens never end up in media metadata that other apps can read. */
-private fun internalUri(kind: String, id: String): Uri =
-    Uri.Builder().scheme("subdroid").authority(kind).appendPath(id).build()
 
 fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id)
@@ -62,16 +53,6 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val http = OkHttpDataSource.Factory(app.http)
-            // Errors come back as HTTP 200 with JSON. Refuse them, or they'd be cached as audio.
-            .setContentTypePredicate { it == null || "json" !in it }
-        val resolving = { quality: Quality ->
-            ResolvingDataSource.Factory(http) { spec ->
-                val api = app.api ?: throw IOException("Signed out")
-                val id = spec.uri.lastPathSegment!!
-                spec.withUri((if (spec.uri.host == "cover") api.session.cover(id, 600) else api.session.stream(id, quality)).toUri())
-            }
-        }
         val connectivity = getSystemService(ConnectivityManager::class.java)
         // ExoPlayer makes one source per song, so quality stays fixed for a whole song even when the network changes.
         val audio = DataSource.Factory {
@@ -79,7 +60,7 @@ class PlaybackService : MediaSessionService() {
             CacheDataSource.Factory()
                 .setCache(app.audioCache)
                 .setCacheKeyFactory { "${it.uri.lastPathSegment}@$quality" }
-                .setUpstreamDataSourceFactory(resolving(quality))
+                .setUpstreamDataSourceFactory(serverSource(this, quality))
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
                 .createDataSource()
         }
@@ -99,7 +80,7 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player)
             .setCallback(callback)
             .setBitmapLoader(
-                CacheBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(resolving(Quality.Original)).build()),
+                CacheBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(serverSource(this, Quality.Original)).build()),
             )
             .setSessionActivity(
                 PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
@@ -107,6 +88,8 @@ class PlaybackService : MediaSessionService() {
             .build()
         scope.launch { app.store.liked.collect { updateLikeButton() } }
         scope.launch { trackListening() }
+        scope.launch { app.prefs.volume.collect { applyVolume() } }
+        scope.launch { app.prefs.evenVolume.collect { measure() } }
     }
 
     private val listener = object : Player.Listener {
@@ -122,6 +105,7 @@ class PlaybackService : MediaSessionService() {
             heardSeconds = 0
             savePosition()
             updateLikeButton()
+            measure()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -132,6 +116,15 @@ class PlaybackService : MediaSessionService() {
         override fun onPlayerError(error: PlaybackException) {
             val broken = error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&
                 error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+            // Without a connection, go on with the next song that's on the phone.
+            if (!broken && app.offline) {
+                val saved = app.downloads.songs.value
+                val next = (player.currentMediaItemIndex + 1 until player.mediaItemCount).find { saved[player.getMediaItemAt(it).mediaId]?.done == true }
+                if (next != null) {
+                    player.seekTo(next, 0)
+                    player.prepare()
+                }
+            }
             // Skip a song the server can't deliver, but stop if several in a row fail.
             if (broken && player.hasNextMediaItem() && skipped++ < 3) {
                 player.seekToNextMediaItem()
@@ -150,6 +143,33 @@ class PlaybackService : MediaSessionService() {
             val song = player.currentMediaItem?.toSong() ?: continue
             if (heardSeconds == playCountsAfter(song.duration)) app.store.addToHistory(song)
             if (heardSeconds % 10 == 0) savePosition()
+        }
+    }
+
+    /** Loudness of songs that were stored on the phone before the app kept it. */
+    private val gains = HashMap<String, ReplayGain>()
+
+    private fun gainOf(song: Song?) = song?.replayGain ?: gains[song?.id]
+
+    private fun applyVolume() {
+        val gain = if (app.prefs.evenVolume.value) gainOf(player.currentMediaItem?.toSong()) ?: ReplayGain() else null
+        player.volume = loudness(app.prefs.volume.value, gain)
+    }
+
+    /** Sets the volume for a new song, asking the server for its loudness if that isn't known yet. */
+    private fun measure() {
+        applyVolume()
+        val song = player.currentMediaItem?.toSong() ?: return
+        if (!app.prefs.evenVolume.value || gainOf(song) != null) return
+        scope.launch {
+            val fresh = try {
+                app.api?.song(song.id)
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            gains[song.id] = fresh.replayGain ?: ReplayGain()
+            app.store.refresh(fresh)
+            applyVolume()
         }
     }
 

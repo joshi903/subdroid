@@ -95,6 +95,7 @@ import kotlinx.serialization.Serializable
 @Serializable object ArtistsRoute
 @Serializable object LikedRoute
 @Serializable object HistoryRoute
+@Serializable object DownloadsRoute
 @Serializable data class PlaylistRoute(val id: Long)
 @Serializable object SettingsRoute
 
@@ -255,6 +256,7 @@ private fun Screens(nav: NavHostController) {
         composable<ArtistsRoute> { ArtistsScreen() }
         composable<LikedRoute> { LikedScreen() }
         composable<HistoryRoute> { HistoryScreen() }
+        composable<DownloadsRoute> { DownloadsScreen() }
         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id) }
         composable<SettingsRoute> { SettingsScreen() }
     }

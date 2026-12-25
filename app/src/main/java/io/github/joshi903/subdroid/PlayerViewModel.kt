@@ -52,7 +52,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
                 override fun onPlayerError(error: PlaybackException) {
                     messages.trySend(
-                        if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        if (app.offline) "You're offline. Downloaded songs still play."
+                        else if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
                         ) "Connection lost. Press play to try again." else "The server couldn't play this song.",
                     )

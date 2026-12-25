@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import androidx.core.database.sqlite.transaction
 import java.io.File
 import java.io.IOException
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,9 @@ class Store(private val context: Context, private val scope: CoroutineScope) :
         remember(song)
         insertOrIgnore("history", "song" to song.id, "at" to now())
     }
+
+    /** Fills in what the server has learned about a song since it was stored. */
+    fun refresh(song: Song) = write { update("song", values("json" to json.encodeToString(song)), "id=?", arrayOf(song.id)) }
 
     fun clearHistory() = write { delete("history", null, null) }
 
@@ -177,6 +181,18 @@ class Store(private val context: Context, private val scope: CoroutineScope) :
 /** A play counts once half the song, or 30 seconds of it, has actually been heard. */
 fun playCountsAfter(durationSeconds: Int) = if (durationSeconds in 1..59) (durationSeconds / 2).coerceAtLeast(1) else 30
 
+/** The middle value of 1,500 random Squidify songs, so the many songs without a measurement don't stick out. */
+private const val TYPICAL_GAIN = -5f
+
+/**
+ * The player's volume for a position of the volume slider, both 0 to 1. Hearing isn't linear, so the slider is
+ * squared, which gives finer steps where it's quiet. [gain] is null when songs should keep their own loudness.
+ */
+fun loudness(slider: Float, gain: ReplayGain?): Float {
+    val decibels = if (gain == null) 0f else gain.trackGain ?: gain.albumGain ?: TYPICAL_GAIN
+    return (slider * slider * 10f.pow(decibels / 20)).coerceIn(0f, 1f)
+}
+
 fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 class Prefs(context: Context) {
@@ -201,6 +217,35 @@ class Prefs(context: Context) {
     fun setQuality(metered: Boolean, value: Quality) {
         (if (metered) mobileQuality else wifiQuality).value = value
         settings.edit { putString(if (metered) "mobile" else "wifi", value.name) }
+    }
+
+    val downloadQuality = MutableStateFlow(quality("download", Quality.High))
+
+    fun setDownloadQuality(value: Quality) {
+        downloadQuality.value = value
+        settings.edit { putString("download", value.name) }
+    }
+
+    val mobileDownloads = MutableStateFlow(settings.getBoolean("mobileDownloads", false))
+
+    fun setMobileDownloads(on: Boolean) {
+        mobileDownloads.value = on
+        settings.edit { putBoolean("mobileDownloads", on) }
+    }
+
+    /** Position of the app's own volume slider, on top of the phone's volume. */
+    val volume = MutableStateFlow(settings.getFloat("volume", 1f))
+
+    fun setVolume(value: Float) {
+        volume.value = value
+        settings.edit { putFloat("volume", value) }
+    }
+
+    val evenVolume = MutableStateFlow(settings.getBoolean("evenVolume", false))
+
+    fun setEvenVolume(on: Boolean) {
+        evenVolume.value = on
+        settings.edit { putBoolean("evenVolume", on) }
     }
 
     val stopOnClose = MutableStateFlow(settings.getBoolean("stopOnClose", false))

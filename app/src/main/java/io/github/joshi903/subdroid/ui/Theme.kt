@@ -126,8 +126,8 @@ fun CoverThemeColors(coverId: String?, content: @Composable () -> Unit) {
     var seed by remember { mutableStateOf(coverId?.let(seeds::get)) }
     LaunchedEffect(coverId) {
         seeds[coverId ?: return@LaunchedEffect]?.let { seed = it; return@LaunchedEffect }
-        val url = app.api?.session?.cover(coverId, COVER_SMALL) ?: return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(url).size(96).allowHardware(false).build()
+        val source: Any = app.downloads.cover(coverId) ?: app.api?.session?.cover(coverId, COVER_SMALL) ?: return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(source).size(96).allowHardware(false).build()
         val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image ?: return@LaunchedEffect
         seed = withContext(Dispatchers.Default) { image.toBitmap().asImageBitmap().themeColorOrNull() }
         seed?.let { seeds.put(coverId, it) }

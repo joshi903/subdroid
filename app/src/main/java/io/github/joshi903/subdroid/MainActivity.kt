@@ -9,6 +9,11 @@ import io.github.joshi903.subdroid.ui.Shell
 import io.github.joshi903.subdroid.ui.SubdroidTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        app.downloads.resume()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
