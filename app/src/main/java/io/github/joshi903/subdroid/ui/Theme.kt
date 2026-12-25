@@ -24,6 +24,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -90,7 +91,7 @@ fun SubdroidTheme(content: @Composable () -> Unit) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     val scheme = when {
-        Build.VERSION.SDK_INT >= 31 -> remember(dark, context.resources.configuration.uiMode) {
+        Build.VERSION.SDK_INT >= 31 -> remember(dark, LocalConfiguration.current) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         else -> rememberDynamicColorScheme(Brand, dark, style = PaletteStyle.Vibrant)
