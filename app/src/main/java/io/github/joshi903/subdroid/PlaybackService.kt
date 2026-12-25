@@ -210,6 +210,11 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
+    /** The app was swiped away from the recent apps. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (app.prefs.stopOnClose.value) pauseAllPlayersAndStopSelf() else super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         savePosition()
         scope.cancel()

@@ -7,6 +7,7 @@ with servers that speak the Subsonic API over HTTPS, such as [Navidrome](https:/
 
 - Shuffle the whole library or one genre, browse albums and artists, and search everything.
 - Background playback with lock screen, headset and Bluetooth controls, and a queue you can reorder.
+- Optionally stops the music when you swipe the app away from recent apps.
 - Original files on Wi-Fi and MP3 on mobile data by default. Up to 1 GB of played music is cached.
 - Likes, playlists, saved albums, listening history and the queue stay on the phone. The app never
   writes to the server, so it also suits a login that several people share.

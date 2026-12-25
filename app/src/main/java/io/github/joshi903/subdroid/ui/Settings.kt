@@ -18,10 +18,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -110,6 +113,16 @@ fun SettingsScreen() {
                 Choice(Quality.entries, mobile, { it.label }) { app.prefs.setQuality(true, it) }
                 Body("Original streams the file as it is, often FLAC at around 25 MB per song. The numbers are MP3 in kbps; 192 needs about 5 MB per song. Changes apply from the next song.")
             }
+            SectionTitle("Playback")
+            val stopOnClose by app.prefs.stopOnClose.collectAsStateWithLifecycle()
+            SegmentedListItem(
+                checked = stopOnClose,
+                onCheckedChange = app.prefs::setStopOnClose,
+                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                modifier = Modifier.padding(horizontal = 12.dp),
+                supportingContent = { Text("Swiping Subdroid away from recent apps ends playback. Your queue and position are kept.") },
+                trailingContent = { Switch(stopOnClose, onCheckedChange = null) },
+            ) { Text("Stop music when the app is closed") }
             SectionTitle("On this phone")
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Body("Likes, playlists, saved albums, history and the queue are stored only here. Subdroid never sends them to the server.")

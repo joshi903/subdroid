@@ -203,6 +203,13 @@ class Prefs(context: Context) {
         settings.edit { putString(if (metered) "mobile" else "wifi", value.name) }
     }
 
+    val stopOnClose = MutableStateFlow(settings.getBoolean("stopOnClose", false))
+
+    fun setStopOnClose(on: Boolean) {
+        stopOnClose.value = on
+        settings.edit { putBoolean("stopOnClose", on) }
+    }
+
     private fun quality(key: String, default: Quality) =
         Quality.entries.find { it.name == settings.getString(key, null) } ?: default
 }
