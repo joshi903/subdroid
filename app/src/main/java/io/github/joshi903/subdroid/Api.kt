@@ -36,7 +36,11 @@ data class Song(
     val duration: Int = 0,
     val track: Int = 0,
     val discNumber: Int = 1,
+    val replayGain: ReplayGain? = null,
 )
+
+/** How many decibels to turn a song up or down so that all sound equally loud. Empty if nobody measured it. */
+@Serializable data class ReplayGain(val trackGain: Float? = null, val albumGain: Float? = null)
 
 @Serializable
 data class Album(
@@ -151,6 +155,8 @@ class Api(private val http: OkHttpClient, val session: Session) {
     suspend fun albums(type: String, size: Int, offset: Int = 0, genre: String? = null): List<Album> =
         get("getAlbumList2", "type" to type, "size" to size, "offset" to offset, "genre" to genre)
             .list("albumList2", "album")
+
+    suspend fun song(id: String): Song = one(get("getSong", "id" to id)["song"])
 
     suspend fun album(id: String): Album = one(get("getAlbum", "id" to id)["album"])
 

@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,7 +77,7 @@ fun ConnectScreen() {
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).widthIn(max = 480.dp).fillMaxWidth().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(180.dp).offset(x = (-36).dp))
+            Image(painterResource(R.drawable.ic_launcher_monochrome), null, Modifier.size(220.dp).offset(x = (-67).dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary))
             Text("Dive into the music", style = MaterialTheme.typography.displaySmallEmphasized)
             Text(
                 "Subdroid plays the music on your Subsonic server, such as Navidrome or Gonic. Sign in to start listening.",
@@ -100,6 +101,7 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val wifi by app.prefs.wifiQuality.collectAsStateWithLifecycle()
     val mobile by app.prefs.mobileQuality.collectAsStateWithLifecycle()
+    val download by app.prefs.downloadQuality.collectAsStateWithLifecycle()
     var cached by remember { mutableStateOf(app.audioCache.cacheSpace) }
     var clearing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -111,18 +113,17 @@ fun SettingsScreen() {
                 Choice(Quality.entries, wifi, { it.label }) { app.prefs.setQuality(false, it) }
                 Text("On mobile data", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized)
                 Choice(Quality.entries, mobile, { it.label }) { app.prefs.setQuality(true, it) }
-                Body("Original streams the file as it is, often FLAC at around 25 MB per song. The numbers are MP3 in kbps; 192 needs about 5 MB per song. Changes apply from the next song.")
+                Text("For downloads", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMediumEmphasized)
+                Choice(Quality.entries, download, { it.label }) { app.prefs.setDownloadQuality(it) }
+                Body("Original is the file as it is, often FLAC at around 25 MB per song. The numbers are MP3 in kbps; 320 needs about 8 MB per song and 192 about 5 MB. Changes apply from the next song or download.")
             }
-            SectionTitle("Playback")
+            SectionTitle("Playback and downloads")
             val stopOnClose by app.prefs.stopOnClose.collectAsStateWithLifecycle()
-            SegmentedListItem(
-                checked = stopOnClose,
-                onCheckedChange = app.prefs::setStopOnClose,
-                shapes = ListItemDefaults.segmentedShapes(0, 1),
-                modifier = Modifier.padding(horizontal = 12.dp),
-                supportingContent = { Text("Swiping Subdroid away from recent apps ends playback. Your queue and position are kept.") },
-                trailingContent = { Switch(stopOnClose, onCheckedChange = null) },
-            ) { Text("Stop music when the app is closed") }
+            val evenVolume by app.prefs.evenVolume.collectAsStateWithLifecycle()
+            val mobileDownloads by app.prefs.mobileDownloads.collectAsStateWithLifecycle()
+            Setting("Even volume between songs", "Turns loud songs down. Works best for songs with loudness data. The others are turned down by a typical amount.", evenVolume, 0, app.prefs::setEvenVolume)
+            Setting("Stop music when the app is closed", "Swiping Subdroid away from recent apps ends playback. Your queue and position are kept.", stopOnClose, 1, app.prefs::setStopOnClose)
+            Setting("Download on mobile data", "When this is off, downloads wait for Wi-Fi.", mobileDownloads, 2, app.prefs::setMobileDownloads)
             SectionTitle("On this phone")
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Body("Likes, playlists, saved albums, history and the queue are stored only here. Subdroid never sends them to the server.")
@@ -145,11 +146,22 @@ fun SettingsScreen() {
         }
     }
     if (clearing) ConfirmDialog("Clear listening history?", "This removes recent songs and play counts from this phone.", "Clear", { clearing = false }) { app.store.clearHistory() }
-    if (leaving) ConfirmDialog("Disconnect?", "Your likes and playlists stay on this phone.", "Disconnect", { leaving = false }) {
+    if (leaving) ConfirmDialog("Disconnect?", "Your likes, playlists and downloads stay on this phone.", "Disconnect", { leaving = false }) {
         ui.player.stop()
         app.signOut()
     }
 }
+
+/** One of three switches in a group. */
+@Composable
+private fun Setting(title: String, text: String, on: Boolean, index: Int, onChange: (Boolean) -> Unit) = SegmentedListItem(
+    checked = on,
+    onCheckedChange = onChange,
+    shapes = ListItemDefaults.segmentedShapes(index, 3),
+    modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp),
+    supportingContent = { Text(text) },
+    trailingContent = { Switch(on, onCheckedChange = null) },
+) { Text(title) }
 
 @Composable
 private fun Body(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -34,7 +34,7 @@ class SubsonicTest {
              "duration":163,"discNumber":2,"albumId":"2i5","artistId":"1qb","replayGain":{},"genres":[{"name":"Game"}]}]}}}""",
         )
         val song = reply.list<Song>("randomSongs", "song").single()
-        assertEquals(Song("63j", "Staff Roll", "A • B", "Mario Kart World", "2i5", "1qb", "dc-2i5:2", 163, 63, 2), song)
+        assertEquals(Song("63j", "Staff Roll", "A • B", "Mario Kart World", "2i5", "1qb", "dc-2i5:2", 163, 63, 2, ReplayGain()), song)
         assertEquals(song, json.decodeFromString<Song>(json.encodeToString(song)))
     }
 
@@ -64,5 +64,17 @@ class SubsonicTest {
         assertEquals(6, playCountsAfter(12))
         assertEquals(1, playCountsAfter(1))
         assertEquals(30, playCountsAfter(0))
+    }
+
+    @Test
+    fun `volume slider and even volume combine`() {
+        assertEquals(1f, loudness(1f, null), 0f)
+        assertEquals(0.25f, loudness(0.5f, null), 0.001f)
+        assertEquals(0f, loudness(0f, ReplayGain(trackGain = 9f)), 0f)
+        assertEquals(0.501f, loudness(1f, ReplayGain(trackGain = -6f, albumGain = -1f)), 0.001f)
+        assertEquals(0.891f, loudness(1f, ReplayGain(albumGain = -1f)), 0.001f)
+        assertEquals("not measured", 0.562f, loudness(1f, ReplayGain()), 0.001f)
+        assertEquals("can't exceed full volume", 1f, loudness(1f, ReplayGain(trackGain = 6f)), 0f)
+        assertEquals("but uses the room a lower slider leaves", 0.499f, loudness(0.5f, ReplayGain(trackGain = 6f)), 0.001f)
     }
 }

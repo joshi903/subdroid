@@ -1,8 +1,18 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="session.xml"/>
+        <!-- Lists downloaded files, which are too big to back up. -->
+        <exclude domain="database" path="exoplayer_internal.db"/>
+        <exclude domain="database" path="exoplayer_internal.db-journal"/>
+        <exclude domain="database" path="exoplayer_internal.db-wal"/>
+        <exclude domain="database" path="exoplayer_internal.db-shm"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="session.xml"/>
+        <!-- Lists downloaded files, which are too big to back up. -->
+        <exclude domain="database" path="exoplayer_internal.db"/>
+        <exclude domain="database" path="exoplayer_internal.db-journal"/>
+        <exclude domain="database" path="exoplayer_internal.db-wal"/>
+        <exclude domain="database" path="exoplayer_internal.db-shm"/>
     </device-transfer>
 </data-extraction-rules>

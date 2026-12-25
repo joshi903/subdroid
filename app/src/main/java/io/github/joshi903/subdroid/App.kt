@@ -1,6 +1,7 @@
 package io.github.joshi903.subdroid
 
 import android.app.Application
+import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,15 +30,22 @@ class App : Application() {
     lateinit var store: Store
         private set
 
+    lateinit var downloads: Downloads
+        private set
+
     /** Null while signed out. */
     var api by mutableStateOf<Api?>(null)
         private set
+
+    val offline get() = getSystemService(ConnectivityManager::class.java).activeNetwork == null
+
+    private val mediaDatabase by lazy { StandaloneDatabaseProvider(this) }
 
     val audioCache by lazy {
         SimpleCache(
             File(cacheDir, "audio"),
             LeastRecentlyUsedCacheEvictor(1024L * 1024 * 1024),
-            StandaloneDatabaseProvider(this),
+            mediaDatabase,
         )
     }
 
@@ -47,6 +55,7 @@ class App : Application() {
         prefs = Prefs(this)
         store = Store(this, scope)
         api = prefs.session?.let { Api(http, it) }
+        downloads = Downloads(this, scope, mediaDatabase)
         SingletonImageLoader.setSafe {
             ImageLoader.Builder(it).components { add(OkHttpNetworkFetcherFactory(callFactory = { http })) }.build()
         }

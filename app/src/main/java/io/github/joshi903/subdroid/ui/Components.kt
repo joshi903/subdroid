@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +82,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -91,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.joshi903.subdroid.Album
 import io.github.joshi903.subdroid.Loader
@@ -115,7 +118,7 @@ fun Cover(id: String?, modifier: Modifier = Modifier, shape: Shape = MaterialThe
     ) {
         Icon(R.drawable.ic_album, null, Modifier.fillMaxSize(0.4f), )
         if (id != null) AsyncImage(
-            model = app.api?.session?.cover(id, size),
+            model = remember(id, size) { app.downloads.cover(id) ?: app.api?.session?.cover(id, size) },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -325,6 +328,27 @@ fun PlayShuffle(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = 
     }
 }
 
+/** Downloads [songs], shows how far that is, and removes them again. [what] names them for screen readers. */
+@Composable
+fun DownloadButton(songs: List<Song>, what: String) {
+    val ui = LocalUi.current
+    val saved by app.downloads.songs.collectAsStateWithLifecycle()
+    var removing by remember { mutableStateOf(false) }
+    val states = songs.map { saved[it.id] }
+    val done = states.count { it?.done == true }
+    when {
+        songs.isEmpty() -> return
+        done == songs.size -> IconButton({ removing = true }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_download_done, "Remove $what from downloads") }
+        states.all { it != null && !it.failed } -> IconButton({ ui.open(DownloadsRoute) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.semantics { contentDescription = "Downloading $what, $done of ${songs.size}" }) {
+            CircularWavyProgressIndicator({ done / songs.size.toFloat() }, Modifier.size(28.dp))
+        }
+        else -> IconButton({ app.downloads.add(songs) }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_download, "Download $what") }
+    }
+    if (removing) ConfirmDialog("Remove from downloads?", "This frees the space on this phone. You can still stream the music.", "Remove", { removing = false }) {
+        app.downloads.remove(songs.map { it.id })
+    }
+}
+
 @Composable
 fun AlbumTile(album: Album, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -352,6 +376,8 @@ fun SongRow(
 ) {
     val ui = LocalUi.current
     val current = ui.player.current?.id == song.id
+    val saved by app.downloads.songs.collectAsStateWithLifecycle()
+    val downloaded = saved[song.id]?.done == true
     SegmentedListItem(
         selected = current,
         onClick = onClick,
@@ -367,7 +393,12 @@ fun SongRow(
                 }
             }
         },
-        supportingContent = supporting.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        supportingContent = if (supporting.isEmpty() && !downloaded) null else ({
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (downloaded) Icon(R.drawable.ic_download_done, "Downloaded", Modifier.size(16.dp))
+                Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }),
         trailingContent = trailing ?: {
             IconButton({ ui.showMenu(song, onRemove) }, shapes = IconButtonDefaults.shapes()) {
                 Icon(R.drawable.ic_more_vert, "More options for ${song.title}")

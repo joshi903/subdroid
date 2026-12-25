@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.joshi903.subdroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
     // Set SUBDROID_KEYSTORE and SUBDROID_KEYSTORE_PASSWORD for an APK that can update an installed one.
     val keystore = providers.environmentVariable("SUBDROID_KEYSTORE").orNull

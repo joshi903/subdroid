@@ -205,6 +205,98 @@ class SmokeTest {
         shot("23-system-controls")
     }
 
+    /** The loudest channel of any active audio track, in decibels, as the system mixes it. */
+    private fun mixedVolume(name: String): Float {
+        val dump = device.executeShellCommand("dumpsys media.audio_flinger")
+        File(shots, "$name.txt").writeText(dump)
+        val columns = dump.lines().first { "L dB" in it && "Active" in it }
+        // Values end where their column title ends.
+        val end = columns.indexOf("L dB") + 4
+        val rows = dump.lines().filter { it.length >= end && Regex("\\s(yes|no)\\s").containsMatchIn(it) }
+        return rows.mapNotNull { row ->
+            val value = row.substring(0, end).takeLastWhile { it != ' ' }
+            if (value == "-inf") null else value.toFloatOrNull()
+        }.max()
+    }
+
+    @Test
+    fun downloadsAndVolume() {
+        tap(By.text("Connect"))
+        tap(By.text("Search"))
+        find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
+        tap(By.text("Albums"))
+        tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
+        tap(By.desc("Download album"))
+        find(By.desc(starts("Downloading album")))
+        shot("40-album-downloading")
+        tap(By.desc(starts("Downloading album")))
+        find(By.text("Downloads"))
+        shot("41-downloading")
+        find(By.text(Pattern.compile("4 songs • .*")), 240)
+        shot("42-downloads")
+
+        // Without any connection, even after a restart.
+        device.executeShellCommand("cmd connectivity airplane-mode enable")
+        try {
+            Thread.sleep(5000)
+            device.executeShellCommand("am force-stop $PKG")
+            launch()
+            tap(By.text("Library"))
+            shot("43-library-offline")
+            tap(By.text("Downloads"))
+            tap(By.text("Play"))
+            assertPlaying("a download without a connection")
+            val (_, before) = playback()
+            Thread.sleep(5000)
+            assertTrue("A download stands still", playback().second > before)
+            tap(By.desc(starts("Now playing:")))
+            shot("44-player-offline")
+            tap(By.desc("Next song"))
+            assertPlaying("the next download without a connection")
+
+            // The app's own volume.
+            val loud = mixedVolume("volume-full")
+            tap(By.desc("More options"))
+            val slider = find(By.desc("Volume in Subdroid")).visibleBounds
+            shot("45-volume-full")
+            device.click(slider.left + slider.width() / 2, slider.centerY())
+            val percent = find(By.text(Pattern.compile("(4[5-9]|5[0-5])%"))).text
+            shot("46-volume-half")
+            val quiet = mixedVolume("volume-half")
+            assertEquals("Half the slider is 12 dB quieter", loud - 12f, quiet, 2f)
+            device.click(slider.left + slider.width() / 20, slider.centerY())
+            shot("47-volume-low")
+            device.click(slider.left + slider.width() / 2, slider.centerY())
+            find(By.text(percent))
+            device.executeShellCommand("am force-stop $PKG")
+            launch()
+            tap(By.desc("Play"))
+            assertPlaying("after a restart")
+            assertEquals("The volume is applied after a restart", quiet, mixedVolume("volume-restarted"), 0.5f)
+            tap(By.desc(starts("Now playing:")))
+            tap(By.desc("More options"))
+            find(By.text(percent))
+            device.pressBack()
+            tap(By.desc("Close player"))
+
+            tap(By.desc("Settings"))
+            val even = find(By.text("Even volume between songs"))
+            even.click()
+            find(By.checked(true).hasDescendant(By.text("Even volume between songs")))
+            shot("48-settings")
+            File(shots, "volume-even.txt").writeText("half: $quiet dB, even: ${mixedVolume("volume-even-dump")} dB")
+            tap(By.desc("Back"))
+        } finally {
+            device.executeShellCommand("cmd connectivity airplane-mode disable")
+        }
+
+        tap(By.text("Library"))
+        tap(By.text("Downloads"))
+        tap(By.desc("Remove all downloads"))
+        tap(By.text("Remove"))
+        find(By.text(starts("Tap the download button")))
+    }
+
     /** Removes the app from recents, like swiping it away. */
     private fun swipeAway() {
         device.pressHome()
