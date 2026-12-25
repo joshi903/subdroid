@@ -13,7 +13,6 @@ import java.io.File
 import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,7 +38,7 @@ class SmokeTest {
 
     private fun launch() {
         device.executeShellCommand("am start -W -n $PKG/.MainActivity")
-        assertTrue("App did not open", device.wait(Until.hasObject(By.pkg(PKG)), 60_000))
+        find(By.pkg(PKG), 60)
     }
 
     private fun shot(name: String) {
@@ -48,11 +47,19 @@ class SmokeTest {
         device.takeScreenshot(File(shots, "$name.png"))
     }
 
+    /** Slow emulators show "System UI isn't responding" over the app. That is not ours to fail on. */
+    private fun dismissSystemDialog() {
+        if (device.hasObject(By.text("System UI isn't responding"))) device.findObject(By.text("Wait"))?.click()
+    }
+
     private fun find(what: BySelector, seconds: Int = 40): UiObject2 {
-        val found = device.wait(Until.findObject(what), seconds * 1000L)
-        if (found == null) shot("missing")
-        assertNotNull("Not on screen: $what", found)
-        return found
+        val end = System.currentTimeMillis() + seconds * 1000L
+        while (System.currentTimeMillis() < end) {
+            device.wait(Until.findObject(what), 2000)?.let { return it }
+            dismissSystemDialog()
+        }
+        shot("missing")
+        throw AssertionError("Not on screen: $what")
     }
 
     private fun tap(what: BySelector) {
@@ -183,6 +190,7 @@ class SmokeTest {
 
     @Test
     fun wrongPasswordAndLargeScreen() {
+        find(By.text("Connect"))
         val fields = device.wait(Until.findObjects(By.clazz("android.widget.EditText")), 20_000)
         fields[2].text = "wrong"
         tap(By.text("Connect"))
