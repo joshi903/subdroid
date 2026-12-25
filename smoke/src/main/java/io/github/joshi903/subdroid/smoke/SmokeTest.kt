@@ -235,14 +235,27 @@ class SmokeTest {
         Thread.sleep(3000)
         assertEquals("Leaving with the home button must not stop the music", 3, playback().first)
         swipeAway()
-        assertTrue("Still playing after closing", playback().first != 3)
-        val service = service()
-        File(shots, "service-after-closing.txt").writeText(service)
-        assertTrue("Service still running after closing: $service", "ServiceRecord{" !in service)
-
+        assertStopped(1)
         launch()
         find(By.desc(song)) // same song, waiting to be resumed
+
+        // Shutting down races with the screen going away, so once is not enough.
+        for (round in 2..6) {
+            tap(By.desc("Play"))
+            assertPlaying("round $round")
+            swipeAway()
+            assertStopped(round)
+            launch()
+        }
         find(By.desc("Play"))
+    }
+
+    private fun assertStopped(round: Int) {
+        val state = playback().first
+        val service = service()
+        File(shots, "after-closing-$round.txt").writeText("playback state $state\n$service")
+        assertTrue("Round $round: still playing after closing", state != 3)
+        assertTrue("Round $round: service still there after closing: $service", "ServiceRecord{" !in service)
     }
 
     @Test

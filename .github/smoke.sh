@@ -14,7 +14,7 @@ adb logcat -c
 adb shell am instrument -w -e class "$APP.smoke.SmokeTest#$1" -e additionalTestOutputDir "$SHOTS" \
   "$APP.smoke/androidx.test.runner.AndroidJUnitRunner" | tee result.txt
 adb pull "$SHOTS" shots
-adb logcat -d -b main,crash | grep -iE "AndroidRuntime|subdroid|ExoPlayer|TestRunner" | tail -400 > logcat.txt
+adb logcat -d -b main,system,events,crash | grep -iE "AndroidRuntime|subdroid|ExoPlayer|TestRunner" | grep -v "Searching for node" | tail -3000 > logcat.txt
 # With dialogs hidden, look for our own crashes and freezes in the log.
 if adb logcat -d -b main,system,crash | grep -E "ANR in $APP( |$)|Process: $APP(,|$)" | tee -a result.txt | grep -q .; then exit 1; fi
 grep -q "^OK (" result.txt
