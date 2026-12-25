@@ -151,25 +151,7 @@ class SmokeTest {
         assertPlaying("album")
         device.pressBack()
 
-        // Transcoded quality, including a seek while the server is still encoding.
-        tap(By.text("Home"))
-        tap(By.desc("Settings"))
-        find(By.text("On Wi-Fi"))
-        shot("08-settings")
-        device.findObjects(By.text("192")).minBy { it.visibleBounds.top }.click()
-        device.pressBack()
-        tap(By.text("Shuffle everything"))
-        assertPlaying("transcoded")
-        tap(By.desc(starts("Now playing:")))
-        seekTo(0.7f)
-        Thread.sleep(3000)
-        assertPlaying("after seeking in a live transcode")
-        val total = device.findObjects(By.text(Pattern.compile("(\\d+:)?\\d+:\\d\\d"))).maxBy { it.visibleBounds.left }
-            .text.split(":").fold(0) { t, p -> t * 60 + p.toInt() }
-        assertTrue("Seek landed at ${shownSeconds()} of $total s", shownSeconds() > total / 2)
         Thread.sleep(32_000) // long enough to count as a listen
-        tap(By.desc("Close player"))
-
         tap(By.text("Library"))
         find(By.text("1 song"))
         find(By.text("Hyrule"))
@@ -187,6 +169,33 @@ class SmokeTest {
         assertPlaying("resumed after a restart")
         tap(By.text("Library"))
         find(By.text("Hyrule"))
+    }
+
+    /** Lower quality is transcoded while it streams, so it arrives without a length. */
+    @Test
+    fun transcodedQuality() {
+        device.executeShellCommand("cmd uimode night yes")
+        tap(By.text("Connect"))
+        find(By.text("New on the server"))
+        shot("20-home-dark")
+        tap(By.desc("Settings"))
+        find(By.text("On Wi-Fi"))
+        shot("21-settings-dark")
+        device.findObjects(By.text("192")).minBy { it.visibleBounds.top }.click()
+        tap(By.desc("Back"))
+        tap(By.text("Shuffle everything"))
+        assertPlaying("transcoded")
+        tap(By.desc(starts("Now playing:")))
+        seekTo(0.7f)
+        Thread.sleep(3000)
+        assertPlaying("after seeking in a live transcode")
+        val total = device.findObjects(By.text(Pattern.compile("(\\d+:)?\\d+:\\d\\d"))).maxBy { it.visibleBounds.left }
+            .text.split(":").fold(0) { t, p -> t * 60 + p.toInt() }
+        val (_, position) = playback()
+        assertTrue("Seek landed at $position ms of $total s", position > total * 500L)
+        shot("22-player-dark")
+        device.openNotification()
+        shot("23-system-controls")
     }
 
     @Test

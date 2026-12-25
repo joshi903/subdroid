@@ -18,8 +18,6 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -86,10 +84,7 @@ class PlaybackService : MediaSessionService() {
                 .createDataSource()
         }
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(
-                // Live transcodes have no length or seek table, so seek by constant bitrate.
-                DefaultMediaSourceFactory(audio, DefaultExtractorsFactory().setConstantBitrateSeekingAlwaysEnabled(true)),
-            )
+            .setMediaSourceFactory(SongSourceFactory(audio))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true,
