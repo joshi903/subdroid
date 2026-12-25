@@ -365,9 +365,11 @@ class SmokeTest {
         for (round in 2..6) {
             tap(By.desc("Play"))
             assertPlaying("round $round")
+            val playing = find(By.desc(starts("Now playing:"))).contentDescription
             swipeAway()
             assertStopped(round)
             launch()
+            find(By.desc(playing))
         }
         find(By.desc("Play"))
     }
