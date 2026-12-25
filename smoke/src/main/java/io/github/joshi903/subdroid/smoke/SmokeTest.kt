@@ -1,6 +1,7 @@
 package io.github.joshi903.subdroid.smoke
 
 import android.graphics.Rect
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -57,6 +58,8 @@ class SmokeTest {
     private fun find(what: BySelector, seconds: Int = 40): UiObject2 {
         val end = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < end) {
+            // On a slow emulator, UI Automator misses updates and keeps searching an old copy of the screen.
+            if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
             device.wait(Until.findObject(what), 2000)?.let { return it }
             dismissSystemDialog()
         }
@@ -370,6 +373,8 @@ class SmokeTest {
     }
 
     private fun assertStopped(round: Int) {
+        val end = System.currentTimeMillis() + 20_000 // a slow emulator needs a while to close the activity
+        while ((playback().first == 3 || service().listsOurService()) && System.currentTimeMillis() < end) Thread.sleep(1000)
         val state = playback().first
         val service = service()
         File(shots, "after-closing-$round.txt").writeText("playback state $state\n$service")
