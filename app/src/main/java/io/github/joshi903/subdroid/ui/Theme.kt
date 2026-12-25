@@ -3,6 +3,7 @@ package io.github.joshi903.subdroid.ui
 import android.app.UiModeManager
 import android.os.Build
 import android.provider.Settings
+import android.util.LruCache
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -108,6 +109,9 @@ fun SubdroidTheme(content: @Composable () -> Unit) {
     }
 }
 
+/** Cover id to color, so the player opens in the colors the mini player already has. */
+private val seeds = LruCache<String, Color>(200)
+
 /** An album page or the player, dressed in the colors of its cover. */
 @Composable
 fun CoverTheme(coverId: String?, content: @Composable () -> Unit) = CoverThemeColors(coverId) {
@@ -117,12 +121,15 @@ fun CoverTheme(coverId: String?, content: @Composable () -> Unit) = CoverThemeCo
 @Composable
 fun CoverThemeColors(coverId: String?, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    var seed by remember { mutableStateOf<Color?>(null) }
+    // Keeps the last song's colors until the next cover is in, instead of flashing the default theme.
+    var seed by remember { mutableStateOf(coverId?.let(seeds::get)) }
     LaunchedEffect(coverId) {
-        val url = coverId?.let { app.api?.session?.cover(it, COVER_SMALL) } ?: return@LaunchedEffect
+        seeds[coverId ?: return@LaunchedEffect]?.let { seed = it; return@LaunchedEffect }
+        val url = app.api?.session?.cover(coverId, COVER_SMALL) ?: return@LaunchedEffect
         val request = ImageRequest.Builder(context).data(url).size(96).allowHardware(false).build()
         val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image ?: return@LaunchedEffect
         seed = withContext(Dispatchers.Default) { image.toBitmap().asImageBitmap().themeColorOrNull() }
+        seed?.let { seeds.put(coverId, it) }
     }
     val contrast = remember {
         if (Build.VERSION.SDK_INT >= 34) context.getSystemService(UiModeManager::class.java).contrast.toDouble() else 0.0
