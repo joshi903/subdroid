@@ -239,12 +239,21 @@ class SmokeTest {
         find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
         tap(By.text("Albums"))
         tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
-        tap(By.desc("Download album"))
-        find(By.desc(starts("Downloading album")))
-        shot("40-album-downloading")
-        tap(By.desc(starts("Downloading album")))
-        find(By.text("Downloads"))
-        shot("41-downloading")
+        find(By.desc("Download album"))
+
+        // Started without a connection, the download waits and then continues by itself.
+        device.executeShellCommand("cmd connectivity airplane-mode enable")
+        try {
+            Thread.sleep(5000)
+            tap(By.desc("Download album"))
+            find(By.desc(starts("Downloading album")))
+            shot("40-album-downloading")
+            tap(By.desc(starts("Downloading album")))
+            find(By.text("Waiting for a connection"))
+            shot("41-waiting")
+        } finally {
+            device.executeShellCommand("cmd connectivity airplane-mode disable")
+        }
         find(By.text(Pattern.compile("4 songs • .*")), 240)
         shot("42-downloads")
 
