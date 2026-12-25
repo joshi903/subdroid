@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -170,7 +171,10 @@ private fun ShuffleEverything() {
         color = colors.primaryContainer,
     ) {
         Box {
-            Sonar("dive", spinning = true, colors.primary.copy(alpha = 0.14f), Modifier.size(260.dp).align(Alignment.CenterEnd).offset(x = 70.dp))
+            // Bigger than the card on purpose; the card clips it and keeps its own height.
+            Box(Modifier.matchParentSize().wrapContentSize(Alignment.CenterEnd, unbounded = true)) {
+                Sonar("dive", spinning = true, colors.primary.copy(alpha = 0.14f), Modifier.offset(x = 70.dp).size(260.dp))
+            }
             Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Shuffle everything", style = MaterialTheme.typography.headlineMediumEmphasized)
