@@ -47,9 +47,11 @@ class SmokeTest {
         device.takeScreenshot(File(shots, "$name.png"))
     }
 
-    /** Slow emulators show "System UI isn't responding" over the app. That is not ours to fail on. */
+    /** Slow emulators show "System UI isn't responding" and the like over the app. Only our own freezes count. */
     private fun dismissSystemDialog() {
-        if (device.hasObject(By.text("System UI isn't responding"))) device.findObject(By.text("Wait"))?.click()
+        val title = device.findObject(By.text(Pattern.compile(".* isn't responding")))?.text ?: return
+        assertTrue(title, !title.startsWith("Subdroid"))
+        device.findObject(By.text("Wait"))?.click()
     }
 
     private fun find(what: BySelector, seconds: Int = 40): UiObject2 {
@@ -214,6 +216,9 @@ class SmokeTest {
 
     private fun service() = device.executeShellCommand("dumpsys activity services $PKG/.PlaybackService")
 
+    /** By name, because that report also starts with the last frozen service of any other app. */
+    private fun String.listsOurService() = Regex("ServiceRecord\\{\\S+ u0 \\Q$PKG/.PlaybackService\\E").containsMatchIn(this)
+
     @Test
     fun closingTheApp() {
         tap(By.text("Connect"))
@@ -221,7 +226,7 @@ class SmokeTest {
         assertPlaying("before closing")
         swipeAway()
         assertEquals("Music must go on by default", 3, playback().first)
-        assertTrue("Service must keep running by default: ${service()}", "app=ProcessRecord" in service())
+        assertTrue("Service must keep running by default: ${service()}", service().listsOurService())
 
         launch()
         tap(By.desc("Settings"))
@@ -255,7 +260,7 @@ class SmokeTest {
         val service = service()
         File(shots, "after-closing-$round.txt").writeText("playback state $state\n$service")
         assertTrue("Round $round: still playing after closing", state != 3)
-        assertTrue("Round $round: service still there after closing: $service", "ServiceRecord{" !in service)
+        assertTrue("Round $round: service still there after closing: $service", !service.listsOurService())
     }
 
     @Test
