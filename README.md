@@ -1,0 +1,27 @@
+<img src="assets/icon.svg" width="72" height="72" alt="">
+
+# Subdroid
+
+A Subsonic music player for Android with a Material 3 Expressive design, made for
+[Squidify](https://docs.squidify.org/). It connects with Squidify's public login by default and also
+works with other Subsonic servers over HTTPS.
+
+- Shuffle the whole library or one genre, browse albums and artists, and search everything.
+- Background playback with lock screen, headset and Bluetooth controls, and a queue you can reorder.
+- Original files on Wi-Fi and MP3 on mobile data by default. Up to 1 GB of played music is cached.
+- Likes, playlists, saved albums, listening history and the queue stay on the phone. The app never
+  writes to the server, because everyone on Squidify shares one login.
+
+## Build
+
+Needs JDK 21 and the Android SDK. Android 8.0 or newer runs the app.
+
+```sh
+./gradlew assembleRelease        # app/build/outputs/apk/release
+./gradlew testDebugUnitTest
+./gradlew :smoke:connectedReleaseAndroidTest   # plays music from squidify.org on a connected device; clears the app's data
+```
+
+Without `SUBDROID_KEYSTORE` and `SUBDROID_KEYSTORE_PASSWORD`, the APK is signed with the local debug key.
+
+The font is [Google Sans Flex](licenses/GoogleSansFlex-OFL.txt) (OFL). Icons are Material Symbols (Apache 2.0).

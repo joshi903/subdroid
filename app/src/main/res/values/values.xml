@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Subdroid</string>
+    <color name="ink">#06363D</color>
+    <style name="Theme.Subdroid" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
