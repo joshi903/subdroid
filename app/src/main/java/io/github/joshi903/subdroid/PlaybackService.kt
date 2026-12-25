@@ -237,6 +237,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         savePosition()
+        player.removeListener(listener) // a slow release reports an error, which would skip to the next song
         scope.cancel()
         session.release()
         player.release()
