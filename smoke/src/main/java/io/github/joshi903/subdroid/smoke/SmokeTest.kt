@@ -1,0 +1,207 @@
+package io.github.joshi903.subdroid.smoke
+
+import android.graphics.Rect
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.io.File
+import java.util.regex.Pattern
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val PKG = "io.github.joshi903.subdroid"
+
+@RunWith(AndroidJUnit4::class)
+class SmokeTest {
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    private val shots = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: "/sdcard/Download")
+
+    @Before
+    fun fresh() {
+        // The player animates and ticks constantly, so the screen is never "idle".
+        Configurator.getInstance().waitForIdleTimeout = 0
+        device.executeShellCommand("pm clear $PKG")
+        launch()
+    }
+
+    @After
+    fun last() = shot("end")
+
+    private fun launch() {
+        device.executeShellCommand("am start -W -n $PKG/.MainActivity")
+        assertTrue("App did not open", device.wait(Until.hasObject(By.pkg(PKG)), 20_000))
+    }
+
+    private fun shot(name: String) {
+        Thread.sleep(1500) // let covers load and springs settle
+        shots.mkdirs()
+        device.takeScreenshot(File(shots, "$name.png"))
+    }
+
+    private fun find(what: BySelector, seconds: Int = 25): UiObject2 {
+        val found = device.wait(Until.findObject(what), seconds * 1000L)
+        if (found == null) shot("missing")
+        assertNotNull("Not on screen: $what", found)
+        return found
+    }
+
+    private fun tap(what: BySelector) {
+        repeat(3) {
+            try {
+                return find(what).click()
+            } catch (_: androidx.test.uiautomator.StaleObjectException) {
+            }
+        }
+    }
+
+    private fun starts(text: String) = Pattern.compile(Pattern.quote(text) + ".*", Pattern.DOTALL)
+
+    /** Our media session's (state, position), as the system sees it. */
+    private fun playback(): Pair<Int, Long> {
+        val mine = device.executeShellCommand("dumpsys media_session").substringAfter("package=$PKG", "")
+        val state = Regex("state=PlaybackState \\{state=(?:\\w+\\()?(\\d+)\\)?, position=(\\d+)").find(mine) ?: return 0 to 0
+        return state.groupValues[1].toInt() to state.groupValues[2].toLong()
+    }
+
+    private fun assertPlaying(context: String) {
+        val end = System.currentTimeMillis() + 30_000
+        while (playback().first != 3 && System.currentTimeMillis() < end) Thread.sleep(500)
+        assertEquals("Not playing: $context", 3, playback().first)
+        find(By.desc("Pause"), 10)
+        assertTrue("Playback broke: $context", device.findObject(By.textStartsWith("The server couldn't")) == null)
+    }
+
+    private fun seekTo(fraction: Float): Rect {
+        val bar = find(By.desc("Song position")).visibleBounds
+        device.click(bar.left + (bar.width() * fraction).toInt(), bar.centerY())
+        return bar
+    }
+
+    /** Seconds shown at the left of the seek bar, e.g. "1:23". */
+    private fun shownSeconds(): Int {
+        val clocks = device.findObjects(By.text(Pattern.compile("(\\d+:)?\\d+:\\d\\d")))
+        return clocks.minBy { it.visibleBounds.left }.text.split(":").fold(0) { total, part -> total * 60 + part.toInt() }
+    }
+
+    @Test
+    fun listening() {
+        find(By.text("Connect"))
+        shot("01-connect")
+        tap(By.text("Connect"))
+
+        find(By.text("Shuffle everything"))
+        find(By.text("New on the server"))
+        Thread.sleep(3000)
+        shot("02-home")
+
+        // Original quality from the shared server.
+        tap(By.text("Shuffle everything"))
+        assertPlaying("shuffle everything")
+        tap(By.desc(starts("Now playing:")))
+        find(By.desc("Song position"))
+        shot("03-player")
+        val before = shownSeconds()
+        Thread.sleep(4000)
+        assertTrue("The clock stands still", shownSeconds() > before)
+        tap(By.desc("Like"))
+        find(By.desc("Unlike"))
+        seekTo(0.6f)
+        assertPlaying("after seeking in an original file")
+        tap(By.desc("Next song"))
+        assertPlaying("next song")
+        tap(By.desc("Queue"))
+        shot("04-queue")
+        tap(By.desc("Queue"))
+        tap(By.desc("Close player"))
+
+        // Search, open an album, build a playlist.
+        tap(By.text("Search"))
+        shot("05-browse")
+        find(By.clazz("android.widget.EditText")).text = "zelda"
+        find(By.desc(starts("More options for")))
+        shot("06-search")
+        tap(By.text("Albums"))
+        tap(By.text(Pattern.compile(".*Zelda.*Soundtrack.*", Pattern.CASE_INSENSITIVE)))
+        find(By.text("Play"))
+        shot("07-album")
+        tap(By.desc("Add album to playlist"))
+        tap(By.text("New playlist"))
+        find(By.clazz("android.widget.EditText")).text = "Hyrule"
+        tap(By.text("Create"))
+        tap(By.desc("Save album to library"))
+        tap(By.text("Play"))
+        assertPlaying("album")
+        device.pressBack()
+
+        // Transcoded quality, including a seek while the server is still encoding.
+        tap(By.text("Home"))
+        tap(By.desc("Settings"))
+        find(By.text("On Wi-Fi"))
+        shot("08-settings")
+        device.findObjects(By.text("192")).minBy { it.visibleBounds.top }.click()
+        device.pressBack()
+        tap(By.text("Shuffle everything"))
+        assertPlaying("transcoded")
+        tap(By.desc(starts("Now playing:")))
+        seekTo(0.7f)
+        Thread.sleep(3000)
+        assertPlaying("after seeking in a live transcode")
+        val total = device.findObjects(By.text(Pattern.compile("(\\d+:)?\\d+:\\d\\d"))).maxBy { it.visibleBounds.left }
+            .text.split(":").fold(0) { t, p -> t * 60 + p.toInt() }
+        assertTrue("Seek landed at ${shownSeconds()} of $total s", shownSeconds() > total / 2)
+        Thread.sleep(32_000) // long enough to count as a listen
+        tap(By.desc("Close player"))
+
+        tap(By.text("Library"))
+        find(By.text("1 song"))
+        find(By.text("Hyrule"))
+        find(By.text("Recent and most played"))
+        shot("09-library")
+        tap(By.text("Hyrule"))
+        find(By.desc("Rename playlist"))
+        shot("10-playlist")
+
+        // Everything survives a restart, and the queue is ready to resume.
+        device.executeShellCommand("am force-stop $PKG")
+        launch()
+        find(By.desc(starts("Now playing:")))
+        tap(By.desc("Play"))
+        assertPlaying("resumed after a restart")
+        tap(By.text("Library"))
+        find(By.text("Hyrule"))
+    }
+
+    @Test
+    fun wrongPasswordAndLargeScreen() {
+        val fields = device.wait(Until.findObjects(By.clazz("android.widget.EditText")), 20_000)
+        fields[2].text = "wrong"
+        tap(By.text("Connect"))
+        find(By.text("Wrong username or password"))
+        try {
+            device.executeShellCommand("cmd uimode night yes")
+            device.executeShellCommand("wm size 2560x1600")
+            device.executeShellCommand("wm density 320")
+            device.executeShellCommand("pm clear $PKG")
+            launch()
+            tap(By.text("Connect"))
+            tap(By.text("Shuffle everything"))
+            assertPlaying("large screen")
+            Thread.sleep(3000)
+            shot("11-tablet-dark")
+        } finally {
+            device.executeShellCommand("wm size reset")
+            device.executeShellCommand("wm density reset")
+            device.executeShellCommand("cmd uimode night no")
+        }
+    }
+}
