@@ -81,9 +81,14 @@ class SmokeTest {
     }
 
     private fun assertPlaying(context: String) {
+        Thread.sleep(1500) // the last tap may not have reached the player yet
         val end = System.currentTimeMillis() + 45_000
-        while (playback().first != 3 && System.currentTimeMillis() < end) Thread.sleep(500)
-        assertEquals("Not playing: $context", 3, playback().first)
+        var state = playback().first
+        while (state != 3 && System.currentTimeMillis() < end) {
+            Thread.sleep(500)
+            state = playback().first
+        }
+        assertEquals("Not playing: $context", 3, state)
         find(By.desc("Pause"), 10)
         assertTrue("Playback broke: $context", device.findObject(By.textStartsWith("The server couldn't")) == null)
     }
@@ -207,7 +212,7 @@ class SmokeTest {
         assertTrue("Task still open", "$PKG/.MainActivity" !in device.executeShellCommand("am stack list"))
     }
 
-    private fun serviceRunning() = "ServiceRecord{" in device.executeShellCommand("dumpsys activity services $PKG/.PlaybackService")
+    private fun service() = device.executeShellCommand("dumpsys activity services $PKG/.PlaybackService")
 
     @Test
     fun closingTheApp() {
@@ -216,7 +221,7 @@ class SmokeTest {
         assertPlaying("before closing")
         swipeAway()
         assertEquals("Music must go on by default", 3, playback().first)
-        assertTrue("Service must keep running by default", serviceRunning())
+        assertTrue("Service must keep running by default: ${service()}", "app=ProcessRecord" in service())
 
         launch()
         tap(By.desc("Settings"))
@@ -231,7 +236,9 @@ class SmokeTest {
         assertEquals("Leaving with the home button must not stop the music", 3, playback().first)
         swipeAway()
         assertTrue("Still playing after closing", playback().first != 3)
-        assertTrue("Service still running after closing", !serviceRunning())
+        val service = service()
+        File(shots, "service-after-closing.txt").writeText(service)
+        assertTrue("Service still running after closing: $service", "ServiceRecord{" !in service)
 
         launch()
         find(By.desc(song)) // same song, waiting to be resumed
