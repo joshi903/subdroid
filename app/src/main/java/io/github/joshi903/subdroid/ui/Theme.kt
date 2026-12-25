@@ -61,10 +61,11 @@ private fun flex(weight: Int, width: Float) = Font(
 private val Body = FontFamily(flex(400, 100f), flex(500, 100f), flex(600, 100f), flex(700, 100f))
 private val Wide = FontFamily(flex(800, 122f))
 
+fun TextStyle.loud() = copy(fontFamily = Wide, fontWeight = FontWeight(800))
+
 private fun typography(): Typography {
     val t = Typography()
     fun TextStyle.body() = copy(fontFamily = Body)
-    fun TextStyle.loud() = copy(fontFamily = Wide, fontWeight = FontWeight(800))
     return Typography(
         displayLarge = t.displayLarge.body(), displayMedium = t.displayMedium.body(), displaySmall = t.displaySmall.body(),
         headlineLarge = t.headlineLarge.body(), headlineMedium = t.headlineMedium.body(), headlineSmall = t.headlineSmall.body(),

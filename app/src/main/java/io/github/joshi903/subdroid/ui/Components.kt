@@ -44,6 +44,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -267,7 +268,7 @@ fun Page(title: String, subtitle: String? = null, actions: @Composable () -> Uni
         Modifier.nestedScroll(behavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.loud()) },
                 subtitle = subtitle?.let { { Text(it) } },
                 navigationIcon = { BackButton(ui::back) },
                 actions = { actions() },
