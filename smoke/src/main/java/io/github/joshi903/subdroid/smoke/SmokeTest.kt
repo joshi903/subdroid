@@ -198,6 +198,46 @@ class SmokeTest {
         shot("23-system-controls")
     }
 
+    /** Removes the app from recents, like swiping it away. */
+    private fun swipeAway() {
+        device.pressHome()
+        val task = device.executeShellCommand("am stack list").lines().first { "$PKG/" in it }
+        device.executeShellCommand("am stack remove " + Regex("taskId=(\\d+)").find(task)!!.groupValues[1])
+        Thread.sleep(5000)
+        assertTrue("Task still open", "$PKG/.MainActivity" !in device.executeShellCommand("am stack list"))
+    }
+
+    private fun serviceRunning() = "ServiceRecord{" in device.executeShellCommand("dumpsys activity services $PKG/.PlaybackService")
+
+    @Test
+    fun closingTheApp() {
+        tap(By.text("Connect"))
+        tap(By.text("Shuffle everything"))
+        assertPlaying("before closing")
+        swipeAway()
+        assertEquals("Music must go on by default", 3, playback().first)
+        assertTrue("Service must keep running by default", serviceRunning())
+
+        launch()
+        tap(By.desc("Settings"))
+        val switch = find(By.text("Stop music when the app is closed"))
+        shot("30-close-setting")
+        switch.click()
+        find(By.checked(true).hasDescendant(By.text("Stop music when the app is closed")))
+        shot("31-close-setting-on")
+        val song = find(By.desc(starts("Now playing:"))).contentDescription
+        device.pressHome()
+        Thread.sleep(3000)
+        assertEquals("Leaving with the home button must not stop the music", 3, playback().first)
+        swipeAway()
+        assertTrue("Still playing after closing", playback().first != 3)
+        assertTrue("Service still running after closing", !serviceRunning())
+
+        launch()
+        find(By.desc(song)) // same song, waiting to be resumed
+        find(By.desc("Play"))
+    }
+
     @Test
     fun wrongPasswordAndLargeScreen() {
         find(By.text("Connect"))
