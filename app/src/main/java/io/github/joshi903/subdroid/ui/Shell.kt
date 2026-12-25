@@ -33,6 +33,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
@@ -277,7 +278,11 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                         Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmallEmphasized)
                         Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     }
-                    FilledIconButton(player::toggle, shapes = IconButtonDefaults.shapes()) {
+                    FilledIconButton(
+                        player::toggle,
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledIconButtonColors(LocalContentColor.current, MaterialTheme.colorScheme.primaryContainer),
+                    ) {
                         Icon(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (player.isPlaying) "Pause" else "Play")
                     }
                     IconButton(player::next, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_skip_next, "Next song") }
@@ -286,6 +291,8 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                 LinearWavyProgressIndicator(
                     progress = { (position() / (song.duration * 1000f)).coerceIn(0f, 1f).takeUnless(Float::isNaN) ?: 0f },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
+                    color = LocalContentColor.current,
+                    trackColor = LocalContentColor.current.copy(alpha = 0.25f),
                     amplitude = { if (player.isPlaying) 1f else 0f },
                 )
             }

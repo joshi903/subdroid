@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -234,6 +235,12 @@ private fun NewestCarousel(albums: List<Album>) {
             Cover(album.coverArt, Modifier.fillMaxSize(), size = 600, shape = androidx.compose.ui.graphics.RectangleShape)
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .graphicsLayer {
+                        // Narrow items would cut their titles, so those fade out as the item shrinks.
+                        val info = carouselItemDrawInfo
+                        translationX = info.maskRect.left
+                        alpha = ((info.size - info.minSize) / (info.maxSize - info.minSize)).takeUnless(Float::isNaN)?.let { (it * 2 - 1).coerceIn(0f, 1f) } ?: 1f
+                    }
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
                     .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 14.dp),
             ) {
