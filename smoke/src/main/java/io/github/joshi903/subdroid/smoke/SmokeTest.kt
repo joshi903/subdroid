@@ -73,6 +73,19 @@ class SmokeTest {
         }
     }
 
+    /** Scrolls down to a setting. */
+    private fun scrollTo(text: String): UiObject2 {
+        find(By.text("On Wi-Fi"))
+        repeat(6) {
+            // Clear of the mini player and the navigation bar.
+            val found = device.findObject(By.text(text))
+            if (found != null && found.visibleBounds.bottom < device.displayHeight * 0.75) return found
+            device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 40)
+            Thread.sleep(1000)
+        }
+        return find(By.text(text), 5)
+    }
+
     private fun starts(text: String) = Pattern.compile(Pattern.quote(text) + ".*", Pattern.DOTALL)
 
     /** Our media session's (state, position), as the system sees it. */
@@ -212,7 +225,7 @@ class SmokeTest {
         val columns = dump.lines().first { "L dB" in it && "Active" in it }
         // Values end where their column title ends.
         val end = columns.indexOf("L dB") + 4
-        val rows = dump.lines().filter { it.length >= end && Regex("\\s(yes|no)\\s").containsMatchIn(it) }
+        val rows = dump.lines().filter { it.length >= end && Regex("\\syes\\s").containsMatchIn(it) }
         return rows.mapNotNull { row ->
             val value = row.substring(0, end).takeLastWhile { it != ' ' }
             if (value == "-inf") null else value.toFloatOrNull()
@@ -280,11 +293,11 @@ class SmokeTest {
             tap(By.desc("Close player"))
 
             tap(By.desc("Settings"))
-            val even = find(By.text("Even volume between songs"))
+            val even = scrollTo("Even volume between songs")
             even.click()
             find(By.checked(true).hasDescendant(By.text("Even volume between songs")))
             shot("48-settings")
-            File(shots, "volume-even.txt").writeText("half: $quiet dB, even: ${mixedVolume("volume-even-dump")} dB")
+            assertTrue("Even volume changes nothing", mixedVolume("volume-even") != quiet)
             tap(By.desc("Back"))
         } finally {
             device.executeShellCommand("cmd connectivity airplane-mode disable")
@@ -322,7 +335,7 @@ class SmokeTest {
 
         launch()
         tap(By.desc("Settings"))
-        val switch = find(By.text("Stop music when the app is closed"))
+        val switch = scrollTo("Stop music when the app is closed")
         shot("30-close-setting")
         switch.click()
         find(By.checked(true).hasDescendant(By.text("Stop music when the app is closed")))
