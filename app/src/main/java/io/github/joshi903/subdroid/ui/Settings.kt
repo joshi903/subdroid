@@ -121,7 +121,7 @@ fun SettingsScreen() {
             val stopOnClose by app.prefs.stopOnClose.collectAsStateWithLifecycle()
             val evenVolume by app.prefs.evenVolume.collectAsStateWithLifecycle()
             val mobileDownloads by app.prefs.mobileDownloads.collectAsStateWithLifecycle()
-            Setting("Even volume between songs", "Turns loud songs down. Works best for songs with loudness data, about one in five on Squidify. The others are turned down by a typical amount.", evenVolume, 0, app.prefs::setEvenVolume)
+            Setting("Even volume between songs", "Turns loud songs down and quiet ones up. Works best for songs with loudness data, about one in five on Squidify. The others are turned down by a typical amount.", evenVolume, 0, app.prefs::setEvenVolume)
             Setting("Stop music when the app is closed", "Swiping Subdroid away from recent apps ends playback. Your queue and position are kept.", stopOnClose, 1, app.prefs::setStopOnClose)
             Setting("Download on mobile data", "When this is off, downloads wait for Wi-Fi.", mobileDownloads, 2, app.prefs::setMobileDownloads)
             SectionTitle("On this phone")

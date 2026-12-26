@@ -2,7 +2,8 @@ package io.github.joshi903.subdroid.ui
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -50,6 +51,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,7 +62,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -82,6 +87,8 @@ import io.github.joshi903.subdroid.R
 import io.github.joshi903.subdroid.Song
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -146,6 +153,8 @@ fun Shell() {
             launchSingleTop = true
             restoreState = true
         }
+        // Keeps the tab's search text and scroll position, but closes the pages opened from it.
+        nav.popBackStack(tab.route, inclusive = false)
     }
     LaunchedEffect(player) { for (message in player.messages) snackbar.showSnackbar(message) }
 
@@ -202,33 +211,54 @@ fun Shell() {
     }
 }
 
+/** Something dragged up and down. A touch stops its animation, and every release starts one, so it can't get stuck halfway. */
+private class Drag(start: Float, private val scope: CoroutineScope, private val spec: FiniteAnimationSpec<Float>) {
+    var offset by mutableFloatStateOf(start)
+        private set
+    private var settling: Job? = null
+
+    fun moveTo(y: Float) {
+        settling?.cancel()
+        offset = y.coerceAtLeast(0f)
+    }
+
+    fun settle(target: Float, velocity: Float = 0f, then: () -> Unit = {}) {
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, target, velocity, spec) { value, _ -> offset = value }
+            then()
+        }
+    }
+}
+
 /** The full player: opens over everything, follows a downward drag, and previews the back gesture. */
 @Composable
 private fun PlayerSheet(height: Float) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    val offset = remember { Animatable(if (ui.playerOpen) 0f else height) }
-    LaunchedEffect(ui.playerOpen, height) { offset.animateTo(if (ui.playerOpen) 0f else height, spec) }
-    if (!ui.playerOpen && offset.value >= height) return
+    val drag = remember { Drag(if (ui.playerOpen) 0f else height, scope, spec) }
+    LaunchedEffect(ui.playerOpen, height) { drag.settle(if (ui.playerOpen) 0f else height) }
+    if (!ui.playerOpen && drag.offset >= height) return
 
     PredictiveBackHandler(ui.playerOpen) { progress ->
         try {
-            progress.collect { offset.snapTo(it.progress * height * 0.3f) }
+            progress.collect { drag.moveTo(it.progress * height * 0.3f) }
             ui.playerOpen = false
         } catch (_: CancellationException) {
-            scope.launch { offset.animateTo(0f, spec) }
+            drag.settle(0f)
         }
     }
     NowPlaying(
         Modifier
             .fillMaxSize()
-            .offset { IntOffset(0, offset.value.coerceAtLeast(0f).roundToInt()) }
+            .offset { IntOffset(0, drag.offset.coerceAtLeast(0f).roundToInt()) }
             .draggable(
-                rememberDraggableState { scope.launch { offset.snapTo((offset.value + it).coerceAtLeast(0f)) } },
+                rememberDraggableState { drag.moveTo(drag.offset + it) },
                 Orientation.Vertical,
                 onDragStopped = { velocity ->
-                    if (offset.value > height * 0.25f || velocity > 1500f) ui.playerOpen = false else offset.animateTo(0f, spec, velocity)
+                    ui.playerOpen = drag.offset <= height * 0.25f && velocity <= 1500f
+                    drag.settle(if (ui.playerOpen) 0f else height, velocity)
                 },
             ),
         onClose = { ui.playerOpen = false },
@@ -262,14 +292,33 @@ private fun Screens(nav: NavHostController) {
     }
 }
 
+/** Swiping it down ends playback and empties the queue. */
 @Composable
 private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
     val player = LocalUi.current.player
     val song = player.current ?: return
+    val scope = rememberCoroutineScope()
+    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val drag = remember { Drag(0f, scope, spec) }
+    var height by remember { mutableIntStateOf(0) }
     CoverThemeColors(song.coverArt) {
         Surface(
             onClick = onOpen,
-            modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).semantics { contentDescription = "Now playing: ${song.title}, ${song.artist}. Open player" },
+            modifier = modifier
+                .onSizeChanged { height = it.height }
+                .offset { IntOffset(0, drag.offset.roundToInt()) }
+                .draggable(
+                    rememberDraggableState { drag.moveTo(drag.offset + it) },
+                    Orientation.Vertical,
+                    onDragStopped = { velocity ->
+                        if (drag.offset > height / 2 || velocity > 1500f) drag.settle(height.toFloat(), velocity, player::stop) else drag.settle(0f, velocity)
+                    },
+                )
+                .fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+                .semantics {
+                    contentDescription = "Now playing: ${song.title}, ${song.artist}. Open player"
+                    dismiss("Stop and close") { player.stop(); true }
+                },
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {

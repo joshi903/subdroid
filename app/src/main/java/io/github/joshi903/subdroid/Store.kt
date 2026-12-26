@@ -184,13 +184,17 @@ fun playCountsAfter(durationSeconds: Int) = if (durationSeconds in 1..59) (durat
 /** The middle value of 1,500 random Squidify songs, so the many songs without a measurement don't stick out. */
 private const val TYPICAL_GAIN = -5f
 
+/** Slider position at which songs play as they are. */
+const val NORMAL_VOLUME = 0.5f
+
 /**
- * The player's volume for a position of the volume slider, both 0 to 1. Hearing isn't linear, so the slider is
- * squared, which gives finer steps where it's quiet. [gain] is null when songs should keep their own loudness.
+ * How much to amplify a song for a position of the volume slider, 0 to 1. Above 1 it gets louder than it is, up to
+ * 4 (12 dB). Hearing isn't linear, so the slider is squared, which gives finer steps where it's quiet.
+ * [gain] is null when songs should keep their own loudness.
  */
 fun loudness(slider: Float, gain: ReplayGain?): Float {
     val decibels = if (gain == null) 0f else gain.trackGain ?: gain.albumGain ?: TYPICAL_GAIN
-    return (slider * slider * 10f.pow(decibels / 20)).coerceIn(0f, 1f)
+    return ((slider / NORMAL_VOLUME).pow(2) * 10f.pow(decibels / 20)).coerceIn(0f, 4f)
 }
 
 fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
@@ -234,11 +238,12 @@ class Prefs(context: Context) {
     }
 
     /** Position of the app's own volume slider, on top of the phone's volume. */
-    val volume = MutableStateFlow(settings.getFloat("volume", 1f))
+    // Until 1.2.0, "volume" had its normal level at the end of the slider instead of the middle.
+    val volume = MutableStateFlow(settings.getFloat("appVolume", settings.getFloat("volume", 1f) * NORMAL_VOLUME))
 
     fun setVolume(value: Float) {
         volume.value = value
-        settings.edit { putFloat("volume", value) }
+        settings.edit { putFloat("appVolume", value) }
     }
 
     val evenVolume = MutableStateFlow(settings.getBoolean("evenVolume", false))

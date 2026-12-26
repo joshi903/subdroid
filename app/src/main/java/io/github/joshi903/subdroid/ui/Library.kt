@@ -72,9 +72,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.joshi903.subdroid.NORMAL_VOLUME
 import io.github.joshi903.subdroid.R
 import io.github.joshi903.subdroid.Song
 import io.github.joshi903.subdroid.app
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -370,7 +372,7 @@ private fun VolumeSlider(modifier: Modifier) {
         SideEffect { state.value = volume }
         Slider(
             state = state,
-            onValueChange = app.prefs::setVolume,
+            onValueChange = { app.prefs.setVolume(if (abs(it - NORMAL_VOLUME) < 0.01f) NORMAL_VOLUME else it) }, // easy to find again
             modifier = Modifier.semantics {
                 contentDescription = "Volume in Subdroid"
                 stateDescription = percent
@@ -387,6 +389,8 @@ private fun VolumeSlider(modifier: Modifier) {
                         val icon = 24.dp.toPx()
                         val margin = 16.dp.toPx()
                         val filled = size.width * state.value
+                        // Marks the normal volume, unless the handle is there.
+                        if (abs(state.value - NORMAL_VOLUME) > 0.03f) drawCircle(if (state.value > NORMAL_VOLUME) onActive else onInactive, 2.dp.toPx())
                         val fits = filled > icon + margin * 2
                         translate(if (fits) margin else filled + margin, (size.height - icon) / 2) {
                             with(mute) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(if (fits) onActive else onInactive)) }

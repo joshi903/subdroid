@@ -11,7 +11,7 @@ works with other Subsonic servers over HTTPS.
 - Optionally stops the music when you swipe the app away from recent apps.
 - Original files on Wi-Fi and MP3 on mobile data by default. Up to 1 GB of played music is cached.
 - Download songs, albums, playlists or your likes to hear them without a connection.
-- A fine volume slider of its own in every song's menu, and optional even volume between songs.
+- A fine volume slider of its own in every song's menu, which can also make quiet music louder, and optional even volume between songs.
 - Likes, playlists, saved albums, listening history and the queue stay on the phone. The app never
   writes to the server, because everyone on Squidify shares one login.
 

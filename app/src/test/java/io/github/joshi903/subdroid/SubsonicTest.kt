@@ -68,13 +68,14 @@ class SubsonicTest {
 
     @Test
     fun `volume slider and even volume combine`() {
-        assertEquals(1f, loudness(1f, null), 0f)
-        assertEquals(0.25f, loudness(0.5f, null), 0.001f)
+        assertEquals("the middle is normal", 1f, loudness(0.5f, null), 0f)
+        assertEquals(0.25f, loudness(0.25f, null), 0.001f)
+        assertEquals("the end is 12 dB louder", 4f, loudness(1f, null), 0f)
         assertEquals(0f, loudness(0f, ReplayGain(trackGain = 9f)), 0f)
-        assertEquals(0.501f, loudness(1f, ReplayGain(trackGain = -6f, albumGain = -1f)), 0.001f)
-        assertEquals(0.891f, loudness(1f, ReplayGain(albumGain = -1f)), 0.001f)
-        assertEquals("not measured", 0.562f, loudness(1f, ReplayGain()), 0.001f)
-        assertEquals("can't exceed full volume", 1f, loudness(1f, ReplayGain(trackGain = 6f)), 0f)
-        assertEquals("but uses the room a lower slider leaves", 0.499f, loudness(0.5f, ReplayGain(trackGain = 6f)), 0.001f)
+        assertEquals(0.501f, loudness(0.5f, ReplayGain(trackGain = -6f, albumGain = -1f)), 0.001f)
+        assertEquals(0.891f, loudness(0.5f, ReplayGain(albumGain = -1f)), 0.001f)
+        assertEquals("not measured", 0.562f, loudness(0.5f, ReplayGain()), 0.001f)
+        assertEquals("quiet songs are raised", 1.995f, loudness(0.5f, ReplayGain(trackGain = 6f)), 0.001f)
+        assertEquals("but never by more than 12 dB", 4f, loudness(1f, ReplayGain(trackGain = 6f)), 0f)
     }
 }
