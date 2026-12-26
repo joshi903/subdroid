@@ -235,6 +235,78 @@ class SmokeTest {
         }.max()
     }
 
+    /** Whether the system's amplifier was running when [mixedVolume] wrote its report. */
+    private fun boosted(name: String): Boolean {
+        val effect = File(shots, "$name.txt").readText().substringBefore("Loudness Enhancer", "").substringAfterLast("Effect ID", "")
+        assertTrue("No amplifier in $name", effect.isNotEmpty())
+        // Columns: Session State Registered Internal Enabled Suspended
+        return Regex("\\n\\s+\\d+\\s+\\d+\\s+[yn]\\s+[yn]\\s+([yn])").find(effect)!!.groupValues[1] == "y"
+    }
+
+    /** A tab always leads to its first page, and keeps what was typed there. */
+    @Test
+    fun tabsLeadToTheirFirstPage() {
+        tap(By.text("Connect"))
+        tap(By.text("Library"))
+        tap(By.text("Downloads"))
+        find(By.text(starts("Tap the download button")))
+        tap(By.text("Library"))
+        find(By.text("Playlists"))
+
+        tap(By.text("Search"))
+        find(By.clazz("android.widget.EditText")).text = "zelda"
+        tap(By.text("Albums"))
+        tap(By.text(Pattern.compile(".*Zelda.*")))
+        find(By.desc("Download album"))
+        tap(By.text("Search"))
+        assertEquals("zelda", find(By.clazz("android.widget.EditText")).text)
+
+        // Also when coming from another tab.
+        tap(By.text(Pattern.compile(".*Zelda.*")))
+        find(By.desc("Download album"))
+        tap(By.text("Library"))
+        find(By.text("Playlists"))
+        tap(By.text("Search"))
+        assertEquals("zelda", find(By.clazz("android.widget.EditText")).text)
+
+        tap(By.text("Home"))
+        tap(By.desc("Settings"))
+        find(By.text("On Wi-Fi"))
+        tap(By.text("Home"))
+        find(By.text("Shuffle everything"))
+    }
+
+    /** The player in the quick settings comes from this notification. */
+    private fun systemControls() = "|$PKG|" in device.executeShellCommand("cmd notification list")
+
+    @Test
+    fun swipingTheMiniPlayerAway() {
+        tap(By.text("Connect"))
+        repeat(2) { round ->
+            tap(By.text("Shuffle everything"))
+            assertPlaying("round $round")
+            assertTrue("No system controls", systemControls())
+            val mini = find(By.desc(starts("Now playing:"))).visibleBounds
+            // A small tug springs back.
+            device.swipe(mini.centerX(), mini.centerY(), mini.centerX(), mini.centerY() + mini.height() / 4, 60)
+            Thread.sleep(2000)
+            assertEquals("Hangs", mini.top, find(By.desc(starts("Now playing:"))).visibleBounds.top)
+            assertEquals("A small tug must not stop the music", 3, playback().first)
+            device.swipe(mini.centerX(), mini.centerY(), mini.centerX(), device.displayHeight - 5, 40)
+            assertTrue("Mini player still there", device.wait(Until.gone(By.desc(starts("Now playing:"))), 15_000))
+            shot("60-closed-$round")
+            assertTrue("Still playing", playback().first != 3)
+            assertTrue("System controls still there", !systemControls())
+        }
+        assertTrue("Service still started: ${service()}", "startRequested=true" !in service().substringAfter("$PKG/.PlaybackService", ""))
+        swipeAway()
+        assertStopped(1)
+        launch()
+        find(By.text("Shuffle everything"))
+        Thread.sleep(3000)
+        assertTrue("The closed queue came back", device.findObject(By.desc(starts("Now playing:"))) == null)
+    }
+
     @Test
     fun downloadsAndVolume() {
         tap(By.text("Connect"))
@@ -280,18 +352,23 @@ class SmokeTest {
             assertPlaying("the next download without a connection")
 
             // The app's own volume.
-            val loud = mixedVolume("volume-full")
+            val loud = mixedVolume("volume-normal")
             tap(By.desc("More options"))
             val slider = find(By.desc("Volume in Subdroid")).visibleBounds
-            shot("45-volume-full")
-            device.click(slider.left + slider.width() / 2, slider.centerY())
-            val percent = find(By.text(Pattern.compile("(4[5-9]|5[0-5])%"))).text
-            shot("46-volume-half")
-            val quiet = mixedVolume("volume-half")
-            assertEquals("Half the slider is 12 dB quieter", loud - 12f, quiet, 2f)
-            device.click(slider.left + slider.width() / 20, slider.centerY())
-            shot("47-volume-low")
-            device.click(slider.left + slider.width() / 2, slider.centerY())
+            find(By.text("50%"))
+            shot("45-volume-normal")
+            assertTrue("Amplified at normal volume", !boosted("volume-normal"))
+            device.click(slider.left + slider.width() * 3 / 4, slider.centerY())
+            find(By.text(Pattern.compile("7[0-9]%")))
+            shot("46-volume-loud")
+            assertEquals("The player itself stays at full volume", loud, mixedVolume("volume-loud"), 0.1f)
+            assertTrue("Not amplified above normal volume", boosted("volume-loud"))
+            device.click(slider.left + slider.width() / 4, slider.centerY())
+            val percent = find(By.text(Pattern.compile("2[0-9]%"))).text
+            shot("47-volume-quiet")
+            val quiet = mixedVolume("volume-quiet")
+            assertEquals("A quarter of the slider is 12 dB quieter", loud - 12f, quiet, 2f)
+            assertTrue("Still amplified below normal volume", !boosted("volume-quiet"))
             find(By.text(percent))
             device.executeShellCommand("am force-stop $PKG")
             launch()
@@ -320,6 +397,28 @@ class SmokeTest {
         tap(By.desc("Remove all downloads"))
         tap(By.text("Remove"))
         find(By.text(starts("Tap the download button")))
+    }
+
+    /** Letting go of the player partway must never leave it hanging there. */
+    @Test
+    fun draggingThePlayer() {
+        tap(By.text("Connect"))
+        tap(By.text("Shuffle everything"))
+        assertPlaying("before dragging")
+        tap(By.desc(starts("Now playing:")))
+        Thread.sleep(3000)
+        val top = find(By.desc("Close player")).visibleBounds.top
+        val x = device.displayWidth / 2
+        val from = device.displayHeight / 4
+        val results = (1..12).map { round ->
+            device.swipe(x, from, x, from + device.displayHeight * (6 + round) / 100, 40 + round * 5)
+            Thread.sleep(2500)
+            find(By.desc("Close player")).visibleBounds.top - top
+        }
+        shot("50-after-dragging")
+        assertEquals("Pixels the player hangs down after each drag", List(12) { 0 }, results)
+        device.swipe(x, from, x, device.displayHeight * 3 / 4, 60)
+        assertTrue("Player stays open", device.wait(Until.gone(By.desc("Close player")), 10_000))
     }
 
     /** Removes the app from recents, like swiping it away. */

@@ -2,6 +2,7 @@ package io.github.joshi903.subdroid
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
@@ -22,6 +23,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.log10
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,6 +79,7 @@ class PlaybackService : MediaSessionService() {
         val (songs, index, position) = app.store.loadQueue()
         if (songs.isNotEmpty()) player.setMediaItems(songs.map { it.toMediaItem() }, index, position)
         player.addListener(listener)
+        if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) openBooster(player.audioSessionId)
 
         session = MediaSession.Builder(this, player)
             .setCallback(callback)
@@ -95,7 +99,10 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         private var skipped = 0
 
+        override fun onAudioSessionIdChanged(audioSessionId: Int) = openBooster(audioSessionId)
+
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (timeline.isEmpty) stopSelf() // nothing left to keep running for once the app is off the screen
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
                 app.store.saveQueue(List(player.mediaItemCount) { player.getMediaItemAt(it) }.mapNotNull { it.toSong() })
             }
@@ -149,11 +156,28 @@ class PlaybackService : MediaSessionService() {
     /** Loudness of songs that were stored on the phone before the app kept it. */
     private val gains = HashMap<String, ReplayGain>()
 
+    /** Android's own amplifier. It also keeps loud passages from distorting. */
+    private var booster: LoudnessEnhancer? = null
+
+    private fun openBooster(audioSession: Int) {
+        booster?.release()
+        booster = try {
+            LoudnessEnhancer(audioSession)
+        } catch (_: RuntimeException) {
+            null // some phones don't have it
+        }
+        applyVolume()
+    }
+
     private fun gainOf(song: Song?) = song?.replayGain ?: gains[song?.id]
 
     private fun applyVolume() {
         val gain = if (app.prefs.evenVolume.value) gainOf(player.currentMediaItem?.toSong()) ?: ReplayGain() else null
-        player.volume = loudness(app.prefs.volume.value, gain)
+        val factor = loudness(app.prefs.volume.value, gain)
+        player.volume = factor.coerceAtMost(1f)
+        // The player itself can only turn songs down.
+        booster?.setTargetGain((2000 * log10(factor.coerceAtLeast(1f))).roundToInt()) // hundredths of a decibel
+        booster?.enabled = factor > 1f
     }
 
     /** Sets the volume for a new song, asking the server for its loudness if that isn't known yet. */
@@ -241,6 +265,7 @@ class PlaybackService : MediaSessionService() {
         scope.cancel()
         session.release()
         player.release()
+        booster?.release()
         super.onDestroy()
     }
 }
