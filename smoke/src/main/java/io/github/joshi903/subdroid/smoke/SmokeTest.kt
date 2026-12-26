@@ -2,6 +2,9 @@ package io.github.joshi903.subdroid.smoke
 
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -399,6 +402,24 @@ class SmokeTest {
         find(By.text(starts("Tap the download button")))
     }
 
+    /** A finger rarely lifts cleanly: it moves by [twitch] pixels in the same instant. [UiDevice.swipe] can't do that. */
+    private fun dragAndTwitch(x: Int, from: Int, to: Int, twitch: Int) {
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, y: Int, wait: Boolean) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, wait)
+        }
+        send(MotionEvent.ACTION_DOWN, from, true)
+        for (step in 1..20) {
+            send(MotionEvent.ACTION_MOVE, from + (to - from) * step / 20, true)
+            Thread.sleep(16)
+        }
+        Thread.sleep(200)
+        send(MotionEvent.ACTION_MOVE, to + twitch, false)
+        send(MotionEvent.ACTION_UP, to + twitch, false)
+    }
+
     /** Letting go of the player partway must never leave it hanging there. */
     @Test
     fun draggingThePlayer() {
@@ -410,13 +431,12 @@ class SmokeTest {
         val top = find(By.desc("Close player")).visibleBounds.top
         val x = device.displayWidth / 2
         val from = device.displayHeight / 4
-        val results = (1..12).map { round ->
-            device.swipe(x, from, x, from + device.displayHeight * (6 + round) / 100, 40 + round * 5)
+        for (round in 1..12) {
+            dragAndTwitch(x, from, from + device.displayHeight * (6 + round) / 100, twitch = round % 4 - 5)
             Thread.sleep(2500)
-            find(By.desc("Close player")).visibleBounds.top - top
+            if (round == 1) shot("50-after-dragging")
+            assertEquals("Pixels the player hangs down after drag $round", 0, find(By.desc("Close player")).visibleBounds.top - top)
         }
-        shot("50-after-dragging")
-        assertEquals("Pixels the player hangs down after each drag", List(12) { 0 }, results)
         device.swipe(x, from, x, device.displayHeight * 3 / 4, 60)
         assertTrue("Player stays open", device.wait(Until.gone(By.desc("Close player")), 10_000))
     }
