@@ -255,9 +255,19 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
+    private var closing = false
+
     /** The app was swiped away from the recent apps. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (app.prefs.stopOnClose.value) pauseAllPlayersAndStopSelf() else super.onTaskRemoved(rootIntent)
+        closing = app.prefs.stopOnClose.value
+        if (closing) pauseAllPlayersAndStopSelf() else super.onTaskRemoved(rootIntent)
+    }
+
+    /** When a song begins just as the app closes, its notification is still on the way and starts the service again. */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val result = super.onStartCommand(intent, flags, startId)
+        if (player.playWhenReady) closing = false else if (closing) stopSelf()
+        return result
     }
 
     override fun onDestroy() {
