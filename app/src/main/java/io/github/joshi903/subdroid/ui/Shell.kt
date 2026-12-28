@@ -62,8 +62,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +91,7 @@ import io.github.joshi903.subdroid.PlayerViewModel
 import io.github.joshi903.subdroid.R
 import io.github.joshi903.subdroid.Song
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -211,15 +217,15 @@ fun Shell() {
     }
 }
 
-/** Something dragged up and down. A touch stops its animation, and every release starts one, so it can't get stuck halfway. */
+/** Something dragged along one axis. A touch stops its animation, and every release starts one, so it can't get stuck halfway. */
 private class Drag(start: Float, private val scope: CoroutineScope, private val spec: FiniteAnimationSpec<Float>) {
     var offset by mutableFloatStateOf(start)
         private set
     private var settling: Job? = null
 
-    fun moveTo(y: Float) {
+    fun moveTo(target: Float, min: Float = 0f) {
         settling?.cancel()
-        offset = y.coerceAtLeast(0f)
+        offset = target.coerceAtLeast(min)
     }
 
     fun settle(target: Float, velocity: Float = 0f, then: () -> Unit = {}) {
@@ -292,7 +298,7 @@ private fun Screens(nav: NavHostController) {
     }
 }
 
-/** Swiping it down ends playback and empties the queue. */
+/** Swiping it down ends playback and empties the queue, left skips to the next song, right starts the song over or goes back. */
 @Composable
 private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
     val player = LocalUi.current.player
@@ -300,13 +306,16 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
     val scope = rememberCoroutineScope()
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val drag = remember { Drag(0f, scope, spec) }
+    val sideways = remember { Drag(0f, scope, spec) }
+    val haptics = LocalHapticFeedback.current
+    val swipeDistance = with(LocalDensity.current) { 100.dp.toPx() }
     var height by remember { mutableIntStateOf(0) }
     CoverThemeColors(song.coverArt) {
         Surface(
             onClick = onOpen,
             modifier = modifier
                 .onSizeChanged { height = it.height }
-                .offset { IntOffset(0, drag.offset.roundToInt()) }
+                .offset { IntOffset(sideways.offset.roundToInt(), drag.offset.roundToInt()) }
                 .draggable(
                     rememberDraggableState { drag.moveTo(drag.offset + it) },
                     Orientation.Vertical,
@@ -314,10 +323,23 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                         if (drag.offset > height / 2 || velocity > 1500f) drag.settle(height.toFloat(), velocity, player::stop) else drag.settle(0f, velocity)
                     },
                 )
+                .draggable(
+                    // Without a next song, it doesn't move to the left.
+                    rememberDraggableState { sideways.moveTo(sideways.offset + it, min = if (player.hasNext) Float.NEGATIVE_INFINITY else 0f) },
+                    Orientation.Horizontal,
+                    onDragStopped = {
+                        if (abs(sideways.offset) > swipeDistance) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            if (sideways.offset < 0) player.next() else player.restartOrPrevious()
+                        }
+                        sideways.settle(0f)
+                    },
+                )
                 .fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
                 .semantics {
                     contentDescription = "Now playing: ${song.title}, ${song.artist}. Open player"
                     dismiss("Stop and close") { player.stop(); true }
+                    customActions = listOf(CustomAccessibilityAction("Start over or previous song") { player.restartOrPrevious(); true })
                 },
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.primaryContainer,
