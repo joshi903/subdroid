@@ -330,7 +330,7 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                     onDragStopped = {
                         if (abs(sideways.offset) > swipeDistance) {
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            if (sideways.offset < 0) player.next() else player.restartOrPrevious()
+                            if (sideways.offset < 0) player.next() else player.previous()
                         }
                         sideways.settle(0f)
                     },
@@ -339,7 +339,7 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                 .semantics {
                     contentDescription = "Now playing: ${song.title}, ${song.artist}. Open player"
                     dismiss("Stop and close") { player.stop(); true }
-                    customActions = listOf(CustomAccessibilityAction("Start over or previous song") { player.restartOrPrevious(); true })
+                    customActions = listOf(CustomAccessibilityAction("Start over or previous song") { player.previous(); true })
                 },
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.primaryContainer,

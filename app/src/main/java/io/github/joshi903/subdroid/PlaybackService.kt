@@ -75,6 +75,7 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setMaxSeekToPreviousPositionMs(5000) // later than that, "previous" starts the song over
             .build()
         val (songs, index, position) = app.store.loadQueue()
         if (songs.isNotEmpty()) player.setMediaItems(songs.map { it.toMediaItem() }, index, position)

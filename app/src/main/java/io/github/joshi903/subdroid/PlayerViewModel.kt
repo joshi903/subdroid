@@ -100,12 +100,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggle() = with { Util.handlePlayPauseButtonAction(it) }
     fun next() = with { it.seekToNext() }
-    fun previous() = with { it.seekToPrevious() }
 
     /** Starts the song over, or goes to the one before it during the first 5 seconds. */
-    fun restartOrPrevious() = with {
-        if (it.currentPosition <= 5000 && it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0)
-    }
+    fun previous() = with { it.seekToPrevious() }
     fun seek(ms: Long) = with { it.seekTo(ms) }
     fun jumpTo(i: Int) = with { c ->
         c.seekTo(i, 0)
