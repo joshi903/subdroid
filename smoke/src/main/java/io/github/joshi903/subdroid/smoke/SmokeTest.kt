@@ -79,6 +79,23 @@ class SmokeTest {
         }
     }
 
+    /**
+     * Taps the icon of a tab. Its label reaches into the strip where Android listens for the home gesture,
+     * and a slow emulator sometimes takes a tap there for one.
+     */
+    private fun tapTab(name: String) {
+        repeat(3) {
+            try {
+                find(By.text(name))
+                val label = device.findObjects(By.text(name)).map { it.visibleBounds }.maxBy { it.top } // a page can have the same title
+                device.click(label.centerX(), label.top - label.height())
+                return
+            } catch (_: androidx.test.uiautomator.StaleObjectException) {
+            } catch (_: NoSuchElementException) { // gone between the two searches
+            }
+        }
+    }
+
     /** Scrolls down to a setting. */
     private fun scrollTo(text: String): UiObject2 {
         find(By.text("On Wi-Fi"))
@@ -158,7 +175,7 @@ class SmokeTest {
         tap(By.desc("Close player"))
 
         // Search, open an album, build a playlist.
-        tap(By.text("Search"))
+        tapTab("Search")
         shot("05-browse")
         find(By.clazz("android.widget.EditText")).text = "zelda"
         find(By.desc(starts("More options for")))
@@ -178,7 +195,7 @@ class SmokeTest {
         device.pressBack()
 
         Thread.sleep(32_000) // long enough to count as a listen
-        tap(By.text("Library"))
+        tapTab("Library")
         find(By.text("1 song"))
         find(By.text("Hyrule"))
         find(By.text("Recent and most played"))
@@ -193,7 +210,7 @@ class SmokeTest {
         find(By.desc(starts("Now playing:")))
         tap(By.desc("Play"))
         assertPlaying("resumed after a restart")
-        tap(By.text("Library"))
+        tapTab("Library")
         find(By.text("Hyrule"))
     }
 
@@ -250,32 +267,32 @@ class SmokeTest {
     @Test
     fun tabsLeadToTheirFirstPage() {
         tap(By.text("Connect"))
-        tap(By.text("Library"))
+        tapTab("Library")
         tap(By.text("Downloads"))
         find(By.text(starts("Tap the download button")))
-        tap(By.text("Library"))
+        tapTab("Library")
         find(By.text("Playlists"))
 
-        tap(By.text("Search"))
+        tapTab("Search")
         find(By.clazz("android.widget.EditText")).text = "zelda"
         tap(By.text("Albums"))
         tap(By.text(Pattern.compile(".*Zelda.*")))
         find(By.desc("Download album"))
-        tap(By.text("Search"))
+        tapTab("Search")
         assertEquals("zelda", find(By.clazz("android.widget.EditText")).text)
 
         // Also when coming from another tab.
         tap(By.text(Pattern.compile(".*Zelda.*")))
         find(By.desc("Download album"))
-        tap(By.text("Library"))
+        tapTab("Library")
         find(By.text("Playlists"))
-        tap(By.text("Search"))
+        tapTab("Search")
         assertEquals("zelda", find(By.clazz("android.widget.EditText")).text)
 
-        tap(By.text("Home"))
+        tapTab("Home")
         tap(By.desc("Settings"))
         find(By.text("On Wi-Fi"))
-        tap(By.text("Home"))
+        tapTab("Home")
         find(By.text("Shuffle everything"))
     }
 
@@ -357,7 +374,7 @@ class SmokeTest {
     @Test
     fun downloadsAndVolume() {
         tap(By.text("Connect"))
-        tap(By.text("Search"))
+        tapTab("Search")
         find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
         tap(By.text("Albums"))
         tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
@@ -385,7 +402,7 @@ class SmokeTest {
             Thread.sleep(5000)
             device.executeShellCommand("am force-stop $PKG")
             launch()
-            tap(By.text("Library"))
+            tapTab("Library")
             shot("43-library-offline")
             tap(By.text("Downloads"))
             tap(By.text("Play"))
@@ -439,7 +456,7 @@ class SmokeTest {
             device.executeShellCommand("cmd connectivity airplane-mode disable")
         }
 
-        tap(By.text("Library"))
+        tapTab("Library")
         tap(By.text("Downloads"))
         tap(By.desc("Remove all downloads"))
         tap(By.text("Remove"))
