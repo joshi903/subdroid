@@ -333,7 +333,12 @@ class SmokeTest {
     @Test
     fun swipingTheMiniPlayerSideways() {
         tap(By.text("Connect"))
-        tap(By.text("Shuffle everything"))
+        // Not a random mix: some songs on the server are over after 3 seconds.
+        tapTab("Search")
+        find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
+        tap(By.text("Albums"))
+        tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
+        tap(By.text("Play"))
         assertPlaying("before swiping")
         val mini = find(By.desc(starts("Now playing:"))).visibleBounds
         fun song() = find(By.desc(starts("Now playing:"))).contentDescription
