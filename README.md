@@ -26,4 +26,7 @@ Needs JDK 21 and the Android SDK. Android 8.0 or newer runs the app.
 
 Without `SUBDROID_KEYSTORE` and `SUBDROID_KEYSTORE_PASSWORD`, the APK is signed with the local debug key.
 
+To publish the version in `app/build.gradle.kts`, run the Release workflow on `main`. It signs the APK with the
+`SUBDROID_KEYSTORE_BASE64` and `SUBDROID_KEYSTORE_PASSWORD` repository secrets.
+
 The font is [Google Sans Flex](licenses/GoogleSansFlex-OFL.txt) (OFL). Icons are Material Symbols (Apache 2.0).
