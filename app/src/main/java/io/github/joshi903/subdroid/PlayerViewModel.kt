@@ -33,6 +33,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
         private set
+    var hasNext by mutableStateOf(false)
+        private set
     val current: Song? get() = queue.getOrNull(index)
 
     /** One-off messages for the snackbar. */
@@ -71,6 +73,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         isPlaying = !Util.shouldShowPlayButton(player)
         isBuffering = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
         repeatMode = player.repeatMode
+        hasNext = player.hasNextMediaItem()
     }
 
     val positionMs: Long get() = controller?.currentPosition ?: 0
@@ -98,6 +101,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun toggle() = with { Util.handlePlayPauseButtonAction(it) }
     fun next() = with { it.seekToNext() }
     fun previous() = with { it.seekToPrevious() }
+
+    /** Starts the song over, or goes to the one before it during the first 5 seconds. */
+    fun restartOrPrevious() = with {
+        if (it.currentPosition <= 5000 && it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0)
+    }
     fun seek(ms: Long) = with { it.seekTo(ms) }
     fun jumpTo(i: Int) = with { c ->
         c.seekTo(i, 0)

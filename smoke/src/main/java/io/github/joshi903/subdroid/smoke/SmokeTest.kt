@@ -310,6 +310,48 @@ class SmokeTest {
         assertTrue("The closed queue came back", device.findObject(By.desc(starts("Now playing:"))) == null)
     }
 
+    /** Left is the next song. Right starts the song over, or goes to the previous one in its first 5 seconds. */
+    @Test
+    fun swipingTheMiniPlayerSideways() {
+        tap(By.text("Connect"))
+        tap(By.text("Shuffle everything"))
+        assertPlaying("before swiping")
+        val mini = find(By.desc(starts("Now playing:"))).visibleBounds
+        fun song() = find(By.desc(starts("Now playing:"))).contentDescription
+        fun swipe(by: Int) {
+            device.swipe(mini.centerX() - by / 2, mini.centerY(), mini.centerX() + by / 2, mini.centerY(), 30)
+            Thread.sleep(2000)
+            assertEquals("Hangs", mini.left, find(By.desc(starts("Now playing:"))).visibleBounds.left)
+        }
+        fun pause() {
+            tap(By.desc("Pause"))
+            find(By.desc("Play"))
+        }
+        val far = mini.width() * 7 / 10
+        val first = song()
+
+        swipe(-mini.width() / 5)
+        assertEquals("A small tug must not skip", first, song())
+        swipe(-far)
+        val second = song()
+        assertTrue("Left must play the next song", second != first)
+        shot("65-next")
+
+        // Paused, so that a slow emulator can't run past the 5 seconds.
+        assertPlaying("the next song")
+        val end = System.currentTimeMillis() + 60_000
+        while (playback().second < 8000 && System.currentTimeMillis() < end) Thread.sleep(1000)
+        pause()
+        swipe(far)
+        assertEquals("Right must stay on a song that played for a while", second, song())
+        assertTrue("Right must start the song over, not leave it at ${playback().second} ms", playback().second < 1000)
+        swipe(far)
+        assertEquals("Right must go back at the start of a song", first, song())
+        swipe(far)
+        assertEquals("There is nothing before the first song", first, song())
+        shot("66-first")
+    }
+
     @Test
     fun downloadsAndVolume() {
         tap(By.text("Connect"))
