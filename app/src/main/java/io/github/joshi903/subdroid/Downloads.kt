@@ -52,7 +52,8 @@ class Downloads(private val context: Context, private val scope: CoroutineScope,
         .setCacheKeyFactory { it.uri.lastPathSegment!! }
         .setCacheWriteDataSinkFactory(null)
 
-    private val loading: Job = scope.launch {
+    // Not immediately: a fast answer from the disk would let it go on before this object is complete.
+    private val loading: Job = scope.launch(Dispatchers.Main) {
         val stored = withContext(Dispatchers.IO) {
             manager.downloadIndex.getDownloads().use { c -> List(c.count) { c.moveToPosition(it); c.download } }
         }

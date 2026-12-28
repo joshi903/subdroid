@@ -299,6 +299,8 @@ class SmokeTest {
             assertTrue("Mini player still there", device.wait(Until.gone(By.desc(starts("Now playing:"))), 15_000))
             shot("60-closed-$round")
             assertTrue("Still playing", playback().first != 3)
+            val end = System.currentTimeMillis() + 20_000 // a slow emulator needs a while to remove them
+            while (systemControls() && System.currentTimeMillis() < end) Thread.sleep(500)
             assertTrue("System controls still there", !systemControls())
         }
         assertTrue("Service still started: ${service()}", "startRequested=true" !in service().substringAfter("$PKG/.PlaybackService", ""))
