@@ -106,10 +106,19 @@ class SmokeTest {
         tap(By.text("Connect"))
     }
 
+    /**
+     * Types into the search field. A slow emulator needs over 10 seconds to look through the page with all the genres once,
+     * so nothing else is looked for until the results have replaced it.
+     */
+    private fun search(query: String) {
+        find(By.clazz("android.widget.EditText")).text = query
+        Thread.sleep(4000)
+    }
+
     /** Leaves the page of an album open, by default one with four songs. [query] must not equal [title], which would find the search field. */
     private fun openAlbum(query: String = "kosmonaut", title: String = "Kosmonaut") {
         tapTab("Search")
-        find(By.clazz("android.widget.EditText")).text = query
+        search(query)
         tap(By.text("Albums"))
         // A song can have the same title.
         assertTrue("Song results stay", device.wait(Until.gone(By.desc(starts("More options for"))), 10_000))
@@ -198,7 +207,7 @@ class SmokeTest {
         // Search, open an album, build a playlist.
         tapTab("Search")
         shot("05-browse")
-        find(By.clazz("android.widget.EditText")).text = "kosmonaut"
+        search("kosmonaut")
         find(By.desc(starts("More options for")))
         shot("06-search")
         openAlbum()

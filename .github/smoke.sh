@@ -13,7 +13,15 @@ END
   python3 -m http.server 8099 -d apks/update &
   trap "kill $!" EXIT
 fi
-adb install -r "$apk" && adb install -r "$(find apks/smoke -name '*.apk')" || exit 1
+# Right after booting, Android's package service sometimes goes away in the middle of an installation.
+install() {
+  for try in 1 2 3; do
+    adb install -r "$1" && return
+    sleep 20
+  done
+  return 1
+}
+install "$apk" && install "$(find apks/smoke -name '*.apk')" || exit 1
 adb logcat -G 8M
 # The emulator renders in software and is still busy after booting. Give it fewer pixels and time to
 # settle, and keep Android's own "System UI isn't responding" dialog from covering the app.
