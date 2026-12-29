@@ -2,7 +2,18 @@
 # Usage: smoke.sh <test method>. Installs the built APKs on the running device and keeps the screenshots.
 APP=io.github.joshi903.subdroid
 SHOTS=/sdcard/Android/media/$APP.smoke/shots
-adb install -r "$(find apks/app -name '*.apk')" && adb install -r "$(find apks/smoke -name '*.apk')" || exit 1
+apk=$(find apks/app -name '*.apk')
+if [ "$1" = updating ]; then
+  apk=apks/update/old.apk
+  cat > apks/update/latest.json <<END
+{"tag_name": "v99.0.0", "body": "- A test release\\n- With **two** points", "assets": [{"name": "Subdroid-99.0.0.apk",
+"size": $(stat -c %s apks/update/new.apk), "digest": "sha256:$(sha256sum apks/update/new.apk | cut -d' ' -f1)",
+"browser_download_url": "http://10.0.2.2:8099/new.apk"}]}
+END
+  python3 -m http.server 8099 -d apks/update &
+  trap "kill $!" EXIT
+fi
+adb install -r "$apk" && adb install -r "$(find apks/smoke -name '*.apk')" || exit 1
 adb logcat -G 8M
 # The emulator renders in software and is still busy after booting. Give it fewer pixels and time to
 # settle, and keep Android's own "System UI isn't responding" dialog from covering the app.

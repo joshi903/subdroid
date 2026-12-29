@@ -3,6 +3,8 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+    inputs:
+      tests: { description: 'Only these device tests, e.g. ["updating"]', required: false }
 permissions: { contents: read }
 
 jobs:
@@ -27,6 +29,16 @@ jobs:
         with: { name: app, path: app/build/outputs/apk/release/*.apk }
       - uses: actions/upload-artifact@v4
         with: { name: smoke, path: smoke/build/outputs/apk/release/*.apk }
+      # The updater is tested with a release page on the runner itself, see smoke.sh.
+      - name: Build a version to update, and the update
+        run: |
+          mkdir update
+          for apk in old.apk new.apk; do
+            ./gradlew :app:assembleRelease -Preleases=http://10.0.2.2:8099/latest.json $([ $apk = new.apk ] && echo -PnextVersion=99.0.0)
+            cp app/build/outputs/apk/release/app-release.apk update/$apk
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: update, path: update/*.apk }
 
   # Plays real music on an emulator.
   smoke:
@@ -35,7 +47,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { test: [listening, transcodedQuality, closingTheApp, downloadsAndVolume, draggingThePlayer, tabsLeadToTheirFirstPage, swipingTheMiniPlayerAway, swipingTheMiniPlayerSideways, wrongPasswordAndLargeScreen] }
+      matrix: { test: "${{ fromJSON(inputs.tests || '[\"listening\", \"transcodedQuality\", \"closingTheApp\", \"downloadsAndVolume\", \"draggingThePlayer\", \"tabsLeadToTheirFirstPage\", \"swipingTheMiniPlayerAway\", \"swipingTheMiniPlayerSideways\", \"swipingTheCover\", \"undoAfterClosingThePlayer\", \"endlessPlay\", \"partlyDownloaded\", \"updating\", \"wrongPasswordAndLargeScreen\"]') }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
