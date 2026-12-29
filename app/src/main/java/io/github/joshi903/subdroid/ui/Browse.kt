@@ -124,6 +124,7 @@ fun HomeScreen() {
                 IconButton({ ui.open(SettingsRoute) }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_settings, "Settings") }
             }
         }
+        item { UpdateCard(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) }
         item { ShuffleEverything() }
         item { genres.data?.let { GenreShapes(it.take(8)) } }
         if (recentAlbums.isNotEmpty()) {

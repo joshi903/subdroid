@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -39,8 +40,11 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
@@ -110,6 +114,8 @@ import kotlinx.serialization.Serializable
 @Serializable object HistoryRoute
 @Serializable object DownloadsRoute
 @Serializable data class PlaylistRoute(val id: Long)
+@Serializable data class DownloadedAlbumRoute(val id: String)
+@Serializable data class DownloadedPlaylistRoute(val id: Long)
 @Serializable object SettingsRoute
 
 /** What any screen may need: the player, navigation and the song menu. */
@@ -117,6 +123,7 @@ class Ui(val player: PlayerViewModel, private val nav: NavHostController, player
     var menu by mutableStateOf<SongMenu?>(null)
     var addToPlaylist by mutableStateOf<List<Song>?>(null)
     var playerOpen by playerOpen
+    var updating by mutableStateOf(false)
 
     fun open(route: Any) {
         playerOpen = false
@@ -163,6 +170,13 @@ fun Shell() {
         nav.popBackStack(tab.route, inclusive = false)
     }
     LaunchedEffect(player) { for (message in player.messages) snackbar.showSnackbar(message) }
+    val undo = remember { SnackbarHostState() }
+    val closed = player.closed
+    LaunchedEffect(closed) {
+        if (closed == null) return@LaunchedEffect
+        val answer = undo.showSnackbar("Player closed", "Undo", duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) player.undoClose() else player.forgetClosed()
+    }
 
     CompositionLocalProvider(LocalUi provides ui) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -190,6 +204,8 @@ fun Shell() {
                         ),
                     ) {
                         Screens(nav)
+                        // Where the mini player was, so the thumb is already there.
+                        SnackbarHost(undo, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { Snackbar(it, shape = CircleShape) }
                     }
                     AnimatedVisibility(hasSong && !expanded) {
                         MiniPlayer(if (medium) Modifier.navigationBarsPadding() else Modifier) { ui.playerOpen = true }
@@ -214,11 +230,12 @@ fun Shell() {
         }
         SongMenuSheet()
         AddToPlaylistSheet()
+        UpdateSheet()
     }
 }
 
 /** Something dragged along one axis. A touch stops its animation, and every release starts one, so it can't get stuck halfway. */
-private class Drag(start: Float, private val scope: CoroutineScope, private val spec: FiniteAnimationSpec<Float>) {
+class Drag(start: Float, private val scope: CoroutineScope, private val spec: FiniteAnimationSpec<Float>) {
     var offset by mutableFloatStateOf(start)
         private set
     private var settling: Job? = null
@@ -294,11 +311,13 @@ private fun Screens(nav: NavHostController) {
         composable<HistoryRoute> { HistoryScreen() }
         composable<DownloadsRoute> { DownloadsScreen() }
         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id) }
+        composable<DownloadedAlbumRoute> { DownloadedAlbumScreen(it.toRoute<DownloadedAlbumRoute>().id) }
+        composable<DownloadedPlaylistRoute> { DownloadedPlaylistScreen(it.toRoute<DownloadedPlaylistRoute>().id) }
         composable<SettingsRoute> { SettingsScreen() }
     }
 }
 
-/** Swiping it down ends playback and empties the queue, left skips to the next song, right starts the song over or goes back. */
+/** Swiping it down ends playback and empties the queue (which can be undone), left skips to the next song, right starts the song over or goes back. */
 @Composable
 private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
     val player = LocalUi.current.player
@@ -320,7 +339,7 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                     rememberDraggableState { drag.moveTo(drag.offset + it) },
                     Orientation.Vertical,
                     onDragStopped = { velocity ->
-                        if (drag.offset > height / 2 || velocity > 1500f) drag.settle(height.toFloat(), velocity, player::stop) else drag.settle(0f, velocity)
+                        if (drag.offset > height / 2 || velocity > 1500f) drag.settle(height.toFloat(), velocity, player::close) else drag.settle(0f, velocity)
                     },
                 )
                 .draggable(
@@ -338,7 +357,7 @@ private fun MiniPlayer(modifier: Modifier, onOpen: () -> Unit) {
                 .fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
                 .semantics {
                     contentDescription = "Now playing: ${song.title}, ${song.artist}. Open player"
-                    dismiss("Stop and close") { player.stop(); true }
+                    dismiss("Stop and close") { player.close(); true }
                     customActions = listOf(CustomAccessibilityAction("Start over or previous song") { player.previous(); true })
                 },
             shape = MaterialTheme.shapes.extraLarge,

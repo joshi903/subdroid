@@ -1,5 +1,6 @@
 package io.github.joshi903.subdroid
 
+import io.github.joshi903.subdroid.ui.albumsOf
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,5 +78,56 @@ class SubsonicTest {
         assertEquals("not measured", 0.562f, loudness(0.5f, ReplayGain()), 0.001f)
         assertEquals("quiet songs are raised", 1.995f, loudness(0.5f, ReplayGain(trackGain = 6f)), 0.001f)
         assertEquals("but never by more than 12 dB", 4f, loudness(1f, ReplayGain(trackGain = 6f)), 0f)
+    }
+
+    @Test
+    fun `endless songs are the last ones that have not played`() {
+        fun from(queue: String, current: Int) = endlessFrom(queue.length, current) { queue[it] == 'e' }
+        assertEquals(2, from("cceee", 0))
+        assertEquals("one that plays counts as part of the queue", 3, from("cceee", 2))
+        assertEquals("so does one with a chosen song behind it", 4, from("ccece", 0))
+        assertEquals(5, from("cceee", 4))
+        assertEquals(3, from("ccc", 0))
+        assertEquals(0, from("", 0))
+    }
+
+    @Test
+    fun `downloads are grouped by album`() {
+        val songs = listOf(
+            Song("3", artist = "B", album = "Two", albumId = "y", track = 3),
+            Song("2", artist = "A", album = "One", albumId = "x", artistId = "a", track = 2, duration = 60),
+            Song("1", artist = "A", album = "One", albumId = "x", artistId = "a", track = 1, duration = 30),
+            Song("4", artist = "C", album = "Two", albumId = "y", track = 1),
+            Song("5", album = "No album page"),
+        )
+        val (one, two) = albumsOf(songs).sortedBy { it.name }
+        assertEquals(2, albumsOf(songs).size)
+        assertEquals(listOf("1", "2"), one.song.map { it.id })
+        assertEquals(listOf("A", "a", 2, 90), listOf(one.artist, one.artistId, one.songCount, one.duration))
+        assertEquals(listOf("Various artists", null), listOf(two.artist, two.artistId))
+    }
+
+    @Test
+    fun `versions are compared number by number`() {
+        assertTrue(isNewer("1.10.0", "1.9.2"))
+        assertTrue(isNewer("2.0", "1.9.9"))
+        assertTrue(isNewer("1.5.0.1", "1.5.0"))
+        assertFalse(isNewer("1.5.0", "1.5.0"))
+        assertFalse(isNewer("1.5", "1.5.0"))
+        assertFalse(isNewer("1.4.9", "1.5.0"))
+        assertFalse(isNewer("nonsense", "1.5.0"))
+    }
+
+    @Test
+    fun `reads a release from GitHub`() {
+        val release = json.decodeFromString<Release>(
+            """{"url":"https://api.github.com/x","tag_name":"v1.6.0","draft":false,"body":"## New\r\n- **Swipe** the `cover`.\n\n* Fixed: a crash\n","assets":[
+            {"name":"notes.txt","size":5,"digest":null,"browser_download_url":"https://github.com/notes.txt"},
+            {"name":"Subdroid-1.6.0.apk","size":3079877,"digest":"sha256:4ff6","browser_download_url":"https://github.com/a.apk"}]}""",
+        )
+        assertEquals("1.6.0", release.version)
+        assertEquals(Asset("Subdroid-1.6.0.apk", 3079877, "sha256:4ff6", "https://github.com/a.apk"), release.apk)
+        assertEquals(listOf("New", "Swipe the cover.", "Fixed: a crash"), release.notes)
+        assertEquals("no notes are fine", emptyList<String>(), json.decodeFromString<Release>("""{"tag_name":"v1","body":null}""").notes)
     }
 }

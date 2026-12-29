@@ -197,6 +197,16 @@ fun loudness(slider: Float, gain: ReplayGain?): Float {
     return ((slider / NORMAL_VOLUME).pow(2) * 10f.pow(decibels / 20)).coerceIn(0f, 4f)
 }
 
+/**
+ * Where the songs that endless play has lined up begin. They are always the last ones in the queue. Once they play, they
+ * count as part of the queue like any other.
+ */
+fun endlessFrom(size: Int, current: Int, suggested: (Int) -> Boolean): Int {
+    var from = size
+    while (from > current + 1 && suggested(from - 1)) from--
+    return from
+}
+
 fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 class Prefs(context: Context) {
@@ -258,6 +268,27 @@ class Prefs(context: Context) {
     fun setStopOnClose(on: Boolean) {
         stopOnClose.value = on
         settings.edit { putBoolean("stopOnClose", on) }
+    }
+
+    val endless = MutableStateFlow(settings.getBoolean("endless", true))
+
+    fun setEndless(on: Boolean) {
+        endless.value = on
+        settings.edit { putBoolean("endless", on) }
+    }
+
+    val undoClose = MutableStateFlow(settings.getBoolean("undoClose", true))
+
+    fun setUndoClose(on: Boolean) {
+        undoClose.value = on
+        settings.edit { putBoolean("undoClose", on) }
+    }
+
+    val lookForUpdates = MutableStateFlow(settings.getBoolean("lookForUpdates", true))
+
+    fun setLookForUpdates(on: Boolean) {
+        lookForUpdates.value = on
+        settings.edit { putBoolean("lookForUpdates", on) }
     }
 
     private fun quality(key: String, default: Quality) =

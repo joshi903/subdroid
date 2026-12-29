@@ -65,7 +65,9 @@ fun AlbumScreen(id: String) {
     val api = app.api ?: return
     val loader = viewModel(key = "album-$id") { Loader {
         try {
-            api.album(id)
+            api.album(id).also { album ->
+                if (app.downloads.songs.value.values.any { it.song.albumId == id }) app.downloads.setAlbumSize(id, album.song.size)
+            }
         } catch (e: IOException) {
             // Offline, the downloaded part of the album is better than nothing.
             val songs = app.downloads.songs.value.values.filter { it.done && it.song.albumId == id }.map { it.song }.sortedWith(AlbumOrder)

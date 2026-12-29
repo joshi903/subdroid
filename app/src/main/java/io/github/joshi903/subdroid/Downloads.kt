@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
 import androidx.media3.database.DatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import okhttp3.Request
 
 /** A song that is on the phone, or on its way. */
@@ -46,6 +48,35 @@ class Downloads(private val context: Context, private val scope: CoroutineScope,
 
     val songs = MutableStateFlow<Map<String, SavedSong>>(emptyMap())
     val size get() = files.cacheSpace
+
+    private val sizes = context.getSharedPreferences("albumSizes", Context.MODE_PRIVATE)
+
+    /** How many songs the downloaded albums have in all, as far as the server has told. */
+    val albumSizes = MutableStateFlow(sizes.all.mapValues { it.value as Int })
+    private var asking: Job? = null
+
+    /** Asks the server once for every album that has a download, so that it can be shown as complete or not. */
+    fun askAlbumSizes() {
+        if (asking?.isActive == true) return
+        asking = scope.launch {
+            loading.join()
+            val api = app.api ?: return@launch
+            for (id in songs.value.values.mapNotNull { it.song.albumId }.toSet() - albumSizes.value.keys) try {
+                setAlbumSize(id, api.album(id).song.size)
+            } catch (_: SubsonicException) {
+                // No longer on the server.
+            } catch (_: IOException) {
+                break
+            } catch (_: SerializationException) {
+                break
+            }
+        }
+    }
+
+    fun setAlbumSize(id: String, size: Int) {
+        albumSizes.update { it + (id to size) }
+        sizes.edit { putInt(id, size) }
+    }
 
     /** Reads finished downloads only. */
     val source: CacheDataSource.Factory = CacheDataSource.Factory().setCache(files)
@@ -107,13 +138,19 @@ class Downloads(private val context: Context, private val scope: CoroutineScope,
     /** Asks the index on disk, so it is right even before [songs] has loaded. Not for the main thread. */
     fun has(id: String) = manager.downloadIndex.getDownload(id)?.state == Download.STATE_COMPLETED
 
+    /** What unfinished downloads are waiting for. */
+    val waiting get() = when {
+        manager.notMetRequirements == 0 -> "Waiting"
+        app.offline || app.prefs.mobileDownloads.value -> "Waiting for a connection"
+        else -> "Waiting for Wi-Fi"
+    }
+
+    /** The download that is running right now. */
+    fun running() = manager.currentDownloads.find { it.state == Download.STATE_DOWNLOADING }
+
     /** What to show below each unfinished song. */
     fun status(): Map<String, String> {
-        val waiting = when {
-            manager.notMetRequirements == 0 -> "Waiting"
-            app.offline || app.prefs.mobileDownloads.value -> "Waiting for a connection"
-            else -> "Waiting for Wi-Fi"
-        }
+        val waiting = waiting
         val active = manager.currentDownloads.associateBy { it.request.id }
         return songs.value.filterValues { !it.done }.mapValues { (id, saved) ->
             val live = active[id]

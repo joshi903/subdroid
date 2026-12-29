@@ -37,6 +37,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         private set
     val current: Song? get() = queue.getOrNull(index)
 
+    /** Positions in the queue of the songs before and after this one, or -1. */
+    var before by mutableIntStateOf(-1)
+        private set
+    var after by mutableIntStateOf(-1)
+        private set
+
+    /** What played until the user closed the player, as long as that can be undone. */
+    var closed by mutableStateOf<Closed?>(null)
+        private set
+
     /** One-off messages for the snackbar. */
     val messages = Channel<String>(Channel.CONFLATED)
 
@@ -66,6 +76,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun readQueue(player: Player) {
         queue = List(player.mediaItemCount) { player.getMediaItemAt(it) }.map { it.toSong() ?: Song(it.mediaId) }
+        if (queue.isNotEmpty()) closed = null
     }
 
     private fun readState(player: Player) {
@@ -74,6 +85,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         isBuffering = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
         repeatMode = player.repeatMode
         hasNext = player.hasNextMediaItem()
+        before = player.previousMediaItemIndex
+        after = player.nextMediaItemIndex
     }
 
     val positionMs: Long get() = controller?.currentPosition ?: 0
@@ -83,26 +96,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             messages.trySend("Nothing to play here")
             return@with
         }
-        c.setMediaItems(songs.map { it.toMediaItem() }, start, 0)
+        c.setMediaItems(songs.map { it.chosen() }, start, 0)
         c.prepare()
         c.play()
     }
 
     fun playNext(song: Song) = with { c ->
-        c.addMediaItem(if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1, song.toMediaItem())
+        c.addMediaItem(if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1, song.chosen())
         messages.trySend("Playing next")
     }
 
     fun addToQueue(songs: List<Song>) = with { c ->
-        c.addMediaItems(songs.map { it.toMediaItem() })
+        c.addMediaItems(endlessFrom(c), songs.map { it.chosen() })
         messages.trySend("Added to queue")
     }
 
     fun toggle() = with { Util.handlePlayPauseButtonAction(it) }
-    fun next() = with { it.seekToNext() }
+    fun next() = with {
+        it.seekToNext()
+        readState(it) // right away, so that a swiped cover and its song change in the same frame
+    }
 
     /** Starts the song over, or goes to the one before it during the first 5 seconds. */
     fun previous() = with { it.seekToPrevious() }
+    fun previousSong() = with {
+        it.seekToPreviousMediaItem()
+        readState(it)
+    }
     fun seek(ms: Long) = with { it.seekTo(ms) }
     fun jumpTo(i: Int) = with { c ->
         c.seekTo(i, 0)
@@ -115,10 +135,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         c.clearMediaItems()
     }
 
+    /** Stops because the user swiped the player away, which can be undone for a few seconds. */
+    fun close() = with { c ->
+        val last = Closed(queue, c.currentMediaItemIndex, c.currentPosition, c.playWhenReady)
+        stop()
+        if (app.prefs.undoClose.value) closed = last
+    }
+
+    fun undoClose() = with { c ->
+        val last = closed ?: return@with
+        closed = null
+        c.setMediaItems(last.songs.map { it.toMediaItem() }, last.index, last.positionMs)
+        c.playWhenReady = last.playing
+        c.prepare()
+    }
+
+    fun forgetClosed() {
+        closed = null
+    }
+
     /** Mixes everything after the current song, so what you see in the queue is what plays. */
     fun shuffleUpcoming() = with { c ->
         val next = c.currentMediaItemIndex + 1
-        if (next < queue.size) c.replaceMediaItems(next, c.mediaItemCount, queue.drop(next).shuffled().map { it.toMediaItem() })
+        // Songs from endless play stay behind the user's own.
+        val end = endlessFrom(c).takeIf { it > next } ?: c.mediaItemCount
+        if (next < end) c.replaceMediaItems(next, end, List(end - next) { c.getMediaItemAt(next + it) }.shuffled())
         messages.trySend("Shuffled what's next")
     }
 
@@ -130,9 +171,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun Song.chosen() = copy(suggested = false).toMediaItem()
+
     private fun with(block: (MediaController) -> Unit) {
         controller?.let(block)
     }
 
     override fun onCleared() = MediaController.releaseFuture(connecting)
 }
+
+class Closed(val songs: List<Song>, val index: Int, val positionMs: Long, val playing: Boolean)
