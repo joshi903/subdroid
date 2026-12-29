@@ -336,7 +336,7 @@ class SmokeTest {
         repeat(2) { round ->
             tap(By.text("Shuffle everything"))
             assertPlaying("round $round")
-            assertTrue("No system controls", systemControls())
+            waitFor("system controls", 20) { systemControls() } // a slow emulator shows them seconds after the music starts
             val mini = find(By.desc(starts("Now playing:"))).visibleBounds
             // A small tug springs back.
             device.swipe(mini.centerX(), mini.centerY(), mini.centerX(), mini.centerY() + mini.height() / 4, 60)
