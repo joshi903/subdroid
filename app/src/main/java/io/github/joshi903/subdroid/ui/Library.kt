@@ -115,7 +115,7 @@ fun LibraryScreen() {
             }
         }
         if (playlists.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            Hint("Collect songs from different soundtracks in one list. Playlists stay on this phone.")
+            Hint("Collect songs from different albums in one list. Playlists stay on this phone.")
         }
         items(playlists, key = { "playlist-${it.id}" }) { p ->
             Column(Modifier.clip(MaterialTheme.shapes.large).clickable { ui.open(PlaylistRoute(p.id)) }.padding(6.dp)) {

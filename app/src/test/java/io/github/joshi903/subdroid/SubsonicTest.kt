@@ -76,6 +76,8 @@ class SubsonicTest {
         assertEquals(0.501f, loudness(0.5f, ReplayGain(trackGain = -6f, albumGain = -1f)), 0.001f)
         assertEquals(0.891f, loudness(0.5f, ReplayGain(albumGain = -1f)), 0.001f)
         assertEquals("not measured", 0.562f, loudness(0.5f, ReplayGain()), 0.001f)
+        assertEquals("not measured, says Navidrome", 0.562f, loudness(0.5f, ReplayGain(0f, 0f, trackPeak = 1f)), 0.001f)
+        assertEquals("measured, and just right", 1f, loudness(0.5f, ReplayGain(0f, 0f, trackPeak = 0.9f)), 0f)
         assertEquals("quiet songs are raised", 1.995f, loudness(0.5f, ReplayGain(trackGain = 6f)), 0.001f)
         assertEquals("but never by more than 12 dB", 4f, loudness(1f, ReplayGain(trackGain = 6f)), 0f)
     }

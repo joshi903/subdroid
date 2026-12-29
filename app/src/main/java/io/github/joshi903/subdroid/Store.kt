@@ -193,7 +193,7 @@ const val NORMAL_VOLUME = 0.5f
  * [gain] is null when songs should keep their own loudness.
  */
 fun loudness(slider: Float, gain: ReplayGain?): Float {
-    val decibels = if (gain == null) 0f else gain.trackGain ?: gain.albumGain ?: TYPICAL_GAIN
+    val decibels = if (gain == null) 0f else gain.takeIf { it.measured }?.run { trackGain ?: albumGain } ?: TYPICAL_GAIN
     return ((slider / NORMAL_VOLUME).pow(2) * 10f.pow(decibels / 20)).coerceIn(0f, 4f)
 }
 

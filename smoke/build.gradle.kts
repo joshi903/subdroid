@@ -1,4 +1,4 @@
-// Drives the shrunk release APK from outside, on a device, against a real server.
+// Drives the shrunk release APK from outside, on a device, against the public demo server of Navidrome.
 plugins { alias(libs.plugins.android.test) }
 
 android {

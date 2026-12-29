@@ -40,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: update, path: update/*.apk }
 
-  # Plays real music on an emulator.
+  # Plays real music from the public demo.navidrome.org on an emulator.
   smoke:
     needs: build
     runs-on: ubuntu-latest

@@ -73,6 +73,7 @@ fun Exception.friendly(): String = when (this) {
     is SerializationException -> "The server sent something Subdroid can't read"
     is java.net.UnknownHostException, is java.net.ConnectException -> "Can't reach the server. Check your connection."
     is java.net.SocketTimeoutException -> "The server took too long to answer"
+    is java.net.UnknownServiceException -> "Subdroid needs a secure address, one that starts with https://"
     is IOException -> message ?: "The connection failed"
     else -> throw this
 }
