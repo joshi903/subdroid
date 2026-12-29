@@ -96,6 +96,27 @@ class SmokeTest {
         }
     }
 
+    /** Signs in to Navidrome's public demo. It has free music and nothing can be broken there. */
+    private fun connect(password: String = "demo") {
+        find(By.text("Connect"))
+        listOf("demo.navidrome.org", "demo", password).forEachIndexed { i, value ->
+            device.wait(Until.findObjects(By.clazz("android.widget.EditText")), 20_000)[i].text = value
+        }
+        Thread.sleep(1000) // the button is off until the fields are filled
+        tap(By.text("Connect"))
+    }
+
+    /** Leaves the page of an album open, by default one with four songs. [query] must not equal [title], which would find the search field. */
+    private fun openAlbum(query: String = "kosmonaut", title: String = "Kosmonaut") {
+        tapTab("Search")
+        find(By.clazz("android.widget.EditText")).text = query
+        tap(By.text("Albums"))
+        // A song can have the same title.
+        assertTrue("Song results stay", device.wait(Until.gone(By.desc(starts("More options for"))), 10_000))
+        tap(By.text(title))
+        find(By.text("Play"))
+    }
+
     /** Scrolls down to a setting. */
     private fun scrollTo(text: String): UiObject2 {
         find(By.text("On Wi-Fi"))
@@ -147,14 +168,14 @@ class SmokeTest {
     fun listening() {
         find(By.text("Connect"))
         shot("01-connect")
-        tap(By.text("Connect"))
+        connect()
 
         find(By.text("Shuffle everything"))
         find(By.text("New on the server"))
         Thread.sleep(3000)
         shot("02-home")
 
-        // Original quality from the shared server.
+        // Original quality from the server.
         tap(By.text("Shuffle everything"))
         assertPlaying("shuffle everything")
         tap(By.desc(starts("Now playing:")))
@@ -177,17 +198,14 @@ class SmokeTest {
         // Search, open an album, build a playlist.
         tapTab("Search")
         shot("05-browse")
-        find(By.clazz("android.widget.EditText")).text = "zelda"
+        find(By.clazz("android.widget.EditText")).text = "kosmonaut"
         find(By.desc(starts("More options for")))
         shot("06-search")
-        tap(By.text("Albums"))
-        assertTrue("Song results stay", device.wait(Until.gone(By.desc(starts("More options for"))), 10_000))
-        tap(By.text(Pattern.compile(".*Zelda.*")))
-        find(By.text("Play"))
+        openAlbum()
         shot("07-album")
         tap(By.desc("Add album to playlist"))
         tap(By.text("New playlist"))
-        find(By.clazz("android.widget.EditText")).text = "Hyrule"
+        find(By.clazz("android.widget.EditText")).text = "Road trip"
         tap(By.text("Create"))
         tap(By.desc("Save album to library"))
         tap(By.text("Play"))
@@ -197,10 +215,10 @@ class SmokeTest {
         Thread.sleep(32_000) // long enough to count as a listen
         tapTab("Library")
         find(By.text("1 song"))
-        find(By.text("Hyrule"))
+        find(By.text("Road trip"))
         find(By.text("Recent and most played"))
         shot("09-library")
-        tap(By.text("Hyrule"))
+        tap(By.text("Road trip"))
         find(By.desc("Rename playlist"))
         shot("10-playlist")
 
@@ -211,14 +229,14 @@ class SmokeTest {
         tap(By.desc("Play"))
         assertPlaying("resumed after a restart")
         tapTab("Library")
-        find(By.text("Hyrule"))
+        find(By.text("Road trip"))
     }
 
     /** Lower quality is transcoded while it streams, so it arrives without a length. */
     @Test
     fun transcodedQuality() {
         device.executeShellCommand("cmd uimode night yes")
-        tap(By.text("Connect"))
+        connect()
         find(By.text("New on the server"))
         shot("20-home-dark")
         tap(By.desc("Settings"))
@@ -226,7 +244,8 @@ class SmokeTest {
         shot("21-settings-dark")
         device.findObjects(By.text("192")).minBy { it.visibleBounds.top }.click()
         tap(By.desc("Back"))
-        tap(By.text("Shuffle everything"))
+        openAlbum("lagerfeuer", "8-bit lagerfeuer") // above 192 kbps, so it has to be converted
+        tap(By.text("Play"))
         assertPlaying("transcoded")
         tap(By.desc(starts("Now playing:")))
         seekTo(0.7f)
@@ -266,28 +285,25 @@ class SmokeTest {
     /** A tab always leads to its first page, and keeps what was typed there. */
     @Test
     fun tabsLeadToTheirFirstPage() {
-        tap(By.text("Connect"))
+        connect()
         tapTab("Library")
         tap(By.text("Downloads"))
         find(By.text(starts("Tap the download button")))
         tapTab("Library")
         find(By.text("Playlists"))
 
-        tapTab("Search")
-        find(By.clazz("android.widget.EditText")).text = "zelda"
-        tap(By.text("Albums"))
-        tap(By.text(Pattern.compile(".*Zelda.*")))
+        openAlbum()
         find(By.desc("Download album"))
         tapTab("Search")
-        assertEquals("zelda", find(By.clazz("android.widget.EditText")).text)
+        assertEquals("kosmonaut", find(By.clazz("android.widget.EditText")).text)
 
         // Also when coming from another tab.
-        tap(By.text(Pattern.compile(".*Zelda.*")))
+        tap(By.text("Kosmonaut"))
         find(By.desc("Download album"))
         tapTab("Library")
         find(By.text("Playlists"))
         tapTab("Search")
-        assertEquals("zelda", find(By.clazz("android.widget.EditText")).text)
+        assertEquals("kosmonaut", find(By.clazz("android.widget.EditText")).text)
 
         tapTab("Home")
         tap(By.desc("Settings"))
@@ -301,7 +317,7 @@ class SmokeTest {
 
     @Test
     fun swipingTheMiniPlayerAway() {
-        tap(By.text("Connect"))
+        connect()
         repeat(2) { round ->
             tap(By.text("Shuffle everything"))
             assertPlaying("round $round")
@@ -332,12 +348,8 @@ class SmokeTest {
     /** Left is the next song. Right starts the song over, or goes to the previous one in its first 5 seconds. */
     @Test
     fun swipingTheMiniPlayerSideways() {
-        tap(By.text("Connect"))
-        // Not a random mix: some songs on the server are over after 3 seconds.
-        tapTab("Search")
-        find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
-        tap(By.text("Albums"))
-        tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
+        connect()
+        openAlbum() // not a random mix, which can have very short songs
         tap(By.text("Play"))
         assertPlaying("before swiping")
         val mini = find(By.desc(starts("Now playing:"))).visibleBounds
@@ -376,15 +388,6 @@ class SmokeTest {
         shot("66-first")
     }
 
-    /** An album with four songs, always the same. Leaves its page open. */
-    private fun openFixedAlbum() {
-        tapTab("Search")
-        find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
-        tap(By.text("Albums"))
-        tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
-        find(By.text("Play"))
-    }
-
     /** Title of the current song, as the system sees it. */
     private fun playingTitle(): String {
         val mine = device.executeShellCommand("dumpsys media_session").substringAfter("package=$PKG", "")
@@ -405,8 +408,8 @@ class SmokeTest {
     /** Works like the mini player: left is the next song, right starts over or goes back. */
     @Test
     fun swipingTheCover() {
-        tap(By.text("Connect"))
-        openFixedAlbum()
+        connect()
+        openAlbum()
         tap(By.text("Play"))
         assertPlaying("before swiping")
         tap(By.desc(starts("Now playing:")))
@@ -456,8 +459,8 @@ class SmokeTest {
 
     @Test
     fun undoAfterClosingThePlayer() {
-        tap(By.text("Connect"))
-        openFixedAlbum()
+        connect()
+        openAlbum()
         tap(By.text("Play"))
         assertPlaying("before closing")
         tap(By.desc("Next song"))
@@ -493,8 +496,8 @@ class SmokeTest {
 
     @Test
     fun endlessPlay() {
-        tap(By.text("Connect"))
-        openFixedAlbum()
+        connect()
+        openAlbum()
         tap(By.text("Play"))
         assertPlaying("the album")
         val album = mutableSetOf(playingTitle())
@@ -503,7 +506,7 @@ class SmokeTest {
         assertPlaying("the second song")
         album += playingTitle()
         tap(By.desc("Queue"))
-        find(By.text("More Game when the queue ends"))
+        find(By.text("More Electronic when the queue ends"))
         val offered = find(By.desc(starts("Remove "))).contentDescription
         shot("80-endless")
         tap(By.desc(offered))
@@ -531,11 +534,11 @@ class SmokeTest {
 
     @Test
     fun partlyDownloaded() {
-        tap(By.text("Connect"))
-        openFixedAlbum()
+        connect()
+        openAlbum()
         tap(By.desc("Add album to playlist"))
         tap(By.text("New playlist"))
-        find(By.clazz("android.widget.EditText")).text = "Hyrule"
+        find(By.clazz("android.widget.EditText")).text = "Road trip"
         tap(By.text("Create"))
         val menu = device.findObjects(By.desc(starts("More options for"))).ifEmpty { listOf(find(By.desc(starts("More options for")))) }.first()
         val title = menu.contentDescription.removePrefix("More options for ")
@@ -557,7 +560,7 @@ class SmokeTest {
         tap(By.desc("Back"))
         tap(By.text("Playlists"))
         shot("88-playlists")
-        tap(By.text("Hyrule"))
+        tap(By.text("Road trip"))
         find(By.text("3 more songs in this playlist"))
         shot("89-playlist")
         tap(By.text("Download"))
@@ -595,7 +598,7 @@ class SmokeTest {
     fun updating() {
         fun version() = Regex("versionName=(\\S+)").find(device.executeShellCommand("dumpsys package $PKG"))?.groupValues?.get(1)
         val old = version()
-        tap(By.text("Connect"))
+        connect()
         find(By.text("Subdroid 99.0.0"))
         shot("95-update-card")
         tap(By.desc("Not now"))
@@ -651,11 +654,8 @@ class SmokeTest {
 
     @Test
     fun downloadsAndVolume() {
-        tap(By.text("Connect"))
-        tapTab("Search")
-        find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
-        tap(By.text("Albums"))
-        tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
+        connect()
+        openAlbum()
         find(By.desc("Download album"))
 
         // Started without a connection, the download waits and then continues by itself.
@@ -762,7 +762,7 @@ class SmokeTest {
     /** Letting go of the player partway must never leave it hanging there. */
     @Test
     fun draggingThePlayer() {
-        tap(By.text("Connect"))
+        connect()
         tap(By.text("Shuffle everything"))
         assertPlaying("before dragging")
         tap(By.desc(starts("Now playing:")))
@@ -796,7 +796,7 @@ class SmokeTest {
 
     @Test
     fun closingTheApp() {
-        tap(By.text("Connect"))
+        connect()
         tap(By.text("Shuffle everything"))
         assertPlaying("before closing")
         swipeAway()
@@ -844,10 +844,7 @@ class SmokeTest {
 
     @Test
     fun wrongPasswordAndLargeScreen() {
-        find(By.text("Connect"))
-        val fields = device.wait(Until.findObjects(By.clazz("android.widget.EditText")), 20_000)
-        fields[2].text = "wrong"
-        tap(By.text("Connect"))
+        connect(password = "wrong")
         find(By.text("Wrong username or password"))
         try {
             device.executeShellCommand("cmd uimode night yes")
@@ -855,7 +852,7 @@ class SmokeTest {
             device.executeShellCommand("wm density 200")
             device.executeShellCommand("pm clear $PKG")
             launch()
-            tap(By.text("Connect"))
+            connect()
             tap(By.text("Shuffle everything"))
             assertPlaying("large screen")
             Thread.sleep(3000)

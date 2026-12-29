@@ -43,7 +43,10 @@ data class Song(
 )
 
 /** How many decibels to turn a song up or down so that all sound equally loud. Empty if nobody measured it. */
-@Serializable data class ReplayGain(val trackGain: Float? = null, val albumGain: Float? = null)
+@Serializable data class ReplayGain(val trackGain: Float? = null, val albumGain: Float? = null, val trackPeak: Float? = null) {
+    /** Navidrome sends exactly these values instead of leaving them out. */
+    val measured get() = !(trackGain == 0f && trackPeak == 1f)
+}
 
 @Serializable
 data class Album(

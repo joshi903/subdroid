@@ -23,7 +23,7 @@ Needs JDK 21 and the Android SDK. Android 8.0 or newer runs the app.
 ```sh
 ./gradlew assembleRelease        # app/build/outputs/apk/release
 ./gradlew testDebugUnitTest
-./gradlew :smoke:connectedReleaseAndroidTest   # plays music on a connected device; clears the app's data
+./gradlew :smoke:connectedReleaseAndroidTest   # plays music from demo.navidrome.org on a connected device; clears the app's data
 ```
 
 Without `SUBDROID_KEYSTORE` and `SUBDROID_KEYSTORE_PASSWORD`, the APK is signed with the local debug key.
