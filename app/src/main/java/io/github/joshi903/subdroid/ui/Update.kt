@@ -95,7 +95,7 @@ fun UpdateStatus(modifier: Modifier) {
     val height = ButtonDefaults.MinHeight
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = c.primaryContainer) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Badge(if (release == null) R.drawable.ic_download_done else R.drawable.ic_download, c.primary, c.onPrimary)
+            Badge(if (release != null) R.drawable.ic_download else if (checked && error == null) R.drawable.ic_download_done else R.drawable.ic_refresh, c.primary, c.onPrimary)
             Column(Modifier.weight(1f)) {
                 Text("Subdroid ${app.updates.installed}", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(

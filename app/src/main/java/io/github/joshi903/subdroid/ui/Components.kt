@@ -373,10 +373,10 @@ fun SongRow(
     supporting: String = song.artist,
     onRemove: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
+    current: Boolean = LocalUi.current.player.current?.id == song.id,
     onClick: () -> Unit,
 ) {
     val ui = LocalUi.current
-    val current = ui.player.current?.id == song.id
     val saved by app.downloads.songs.collectAsStateWithLifecycle()
     val downloaded = saved[song.id]?.done == true
     SegmentedListItem(

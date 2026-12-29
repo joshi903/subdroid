@@ -625,9 +625,9 @@ class SmokeTest {
             try {
                 if (source != null) {
                     shot("98-step-${step++}")
-                    source.click()
-                    Thread.sleep(2000)
-                    device.pressBack()
+                    // The page takes a while to react and to leave, and a second tap would take the permission back.
+                    if (device.findObject(By.checked(true)) != null) device.pressBack() else source.click()
+                    Thread.sleep(4000)
                 } else if (button != null) {
                     shot("98-step-${step++}")
                     button.click()

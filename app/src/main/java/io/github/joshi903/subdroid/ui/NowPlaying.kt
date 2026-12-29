@@ -42,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -230,11 +229,12 @@ private fun QueueList() {
                 SongRow(
                     song, i, upcoming.size, Modifier.animateItem(), onRemove = remove,
                     trailing = { IconButton(remove, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_close, "Remove ${song.title}") } },
+                    current = false,
                 ) { player.jumpTo(from + i) }
             }
         },
     ) { i, count, song, handle ->
-        SongRow(song, i, count, trailing = handle, onRemove = { player.remove(i) }) { player.jumpTo(i) }
+        SongRow(song, i, count, trailing = handle, current = i == player.index, onRemove = { player.remove(i) }) { player.jumpTo(i) }
     }
 }
 
@@ -242,16 +242,16 @@ private fun QueueList() {
 private fun EndlessPlay(on: Boolean, text: String, modifier: Modifier) {
     val c = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(c.tertiaryContainer)
+        modifier.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(c.surfaceContainerHighest)
             .toggleable(on, role = Role.Switch, onValueChange = app.prefs::setEndless).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Endless play", color = c.onTertiaryContainer, style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(text, color = c.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
+            Text("Endless play", style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(text, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = c.onTertiaryContainer, checkedThumbColor = c.tertiaryContainer))
+        Switch(on, null)
     }
 }
 
