@@ -230,7 +230,10 @@ class PlaybackService : MediaSessionService() {
         } catch (_: IOException) {
         } catch (_: SerializationException) {
         }
-        val saved = app.downloads.songs.value.values.filter { it.done && it.song.id != player.currentMediaItem?.mediaId }.map { it.song }
+        // With few downloads, songs come again, but never right after themselves.
+        if (player.mediaItemCount == 0) return emptyList() // closed while waiting for the server
+        val last = player.getMediaItemAt(player.mediaItemCount - 1).mediaId
+        val saved = app.downloads.songs.value.values.filter { it.done && it.song.id != last }.map { it.song }
         return saved.filter { it.id !in queued }.ifEmpty { saved }.shuffled()
             .sortedByDescending { it.genre != null && it.genre == song.genre }.take(ENDLESS)
     }
