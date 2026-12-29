@@ -12,6 +12,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.downloads.resume()
+        app.updates.checkDaily()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

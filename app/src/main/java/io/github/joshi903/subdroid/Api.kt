@@ -37,6 +37,9 @@ data class Song(
     val track: Int = 0,
     val discNumber: Int = 1,
     val replayGain: ReplayGain? = null,
+    val genre: String? = null,
+    /** Endless play picked it, not the user. Only means something in the queue. */
+    val suggested: Boolean = false,
 )
 
 /** How many decibels to turn a song up or down so that all sound equally loud. Empty if nobody measured it. */

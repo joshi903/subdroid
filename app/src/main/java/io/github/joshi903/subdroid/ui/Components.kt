@@ -350,14 +350,15 @@ fun DownloadButton(songs: List<Song>, what: String) {
 }
 
 @Composable
-fun AlbumTile(album: Album, modifier: Modifier = Modifier) {
+fun AlbumTile(album: Album, modifier: Modifier = Modifier, route: Any = AlbumRoute(album.id), status: @Composable () -> Unit = {}) {
     val ui = LocalUi.current
     Column(
-        modifier.clip(MaterialTheme.shapes.large).clickable { ui.open(AlbumRoute(album.id)) }.padding(6.dp),
+        modifier.clip(MaterialTheme.shapes.large).clickable { ui.open(route) }.padding(6.dp),
     ) {
         Cover(album.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), MaterialTheme.shapes.large)
         Text(album.name, Modifier.padding(top = 8.dp, start = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmallEmphasized)
         Text(album.artist, Modifier.padding(start = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        status()
     }
 }
 
@@ -415,6 +416,12 @@ fun LazyListScope.songs(songs: List<Song>, onRemove: ((Int) -> Unit)? = null, su
         SongRow(song, i, songs.size, supporting = supporting(i), onRemove = onRemove?.let { { it(i) } }) { ui.player.play(songs, i) }
     }
 
+/** The same song may appear twice, so this numbers the repeats to get unique keys. */
+fun List<Song>.keyed(): List<Pair<String, Song>> {
+    val seen = HashMap<String, Int>()
+    return map { "${it.id}#${seen.merge(it.id, 1, Int::plus)}" to it }
+}
+
 /** A song list that can be reordered by its drag handles, or by accessibility actions. */
 @Composable
 fun ReorderableSongs(
@@ -424,13 +431,10 @@ fun ReorderableSongs(
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(),
     header: (LazyListScope.() -> Unit)? = null,
+    footer: (LazyListScope.() -> Unit)? = null,
     row: @Composable LazyItemScope.(index: Int, count: Int, song: Song, handle: @Composable () -> Unit) -> Unit,
 ) {
-    // The same song may appear twice, so number the repeats to get unique keys.
-    val keyed = remember(songs) {
-        val seen = HashMap<String, Int>()
-        songs.map { s -> "${s.id}#${seen.merge(s.id, 1, Int::plus)}" to s }
-    }
+    val keyed = remember(songs) { songs.keyed() }
     var list by remember(keyed) { mutableStateOf(keyed) }
     var dragged by remember(keyed) { mutableStateOf<String?>(null) }
     var start by remember { mutableIntStateOf(0) }
@@ -482,5 +486,6 @@ fun ReorderableSongs(
                     },
             ) { row(i, list.size, song, handle) }
         }
+        footer?.invoke(this)
     }
 }

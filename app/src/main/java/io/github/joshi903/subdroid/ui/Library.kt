@@ -79,7 +79,6 @@ import io.github.joshi903.subdroid.app
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -179,49 +178,6 @@ fun LikedScreen() {
             else item { PlayShuffle({ ui.player.play(liked) }, { ui.player.play(liked.shuffled()) }, Modifier.padding(16.dp)) }
             songs(liked)
         }
-    }
-}
-
-/** Songs of an album stay together and in order. */
-val AlbumOrder = compareBy<Song>({ it.album }, { it.albumId }, { it.discNumber }, { it.track })
-
-@Composable
-fun DownloadsScreen() {
-    val ui = LocalUi.current
-    val saved by app.downloads.songs.collectAsStateWithLifecycle()
-    val (done, open) = remember(saved) { saved.values.partition { it.done }.let { (a, b) -> a.map { it.song }.sortedWith(AlbumOrder) to b.map { it.song }.sortedWith(AlbumOrder) } }
-    val status by produceState(emptyMap<String, String>(), saved) {
-        while (open.isNotEmpty()) {
-            value = app.downloads.status()
-            delay(1000)
-        }
-    }
-    val size by produceState(0L, saved) { value = withContext(Dispatchers.IO) { app.downloads.size } }
-    var removing by remember { mutableStateOf(false) }
-    Page(
-        "Downloads",
-        if (saved.isEmpty()) null else "${count(done.size, "song")} • ${size / 1_000_000} MB",
-        actions = {
-            if (saved.isNotEmpty()) IconButton({ removing = true }, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_delete, "Remove all downloads") }
-        },
-    ) { padding ->
-        LazyColumn(contentPadding = padding) {
-            if (saved.isEmpty()) item { Message("Tap the download button on an album, a playlist or your liked songs to hear them without a connection.", icon = R.drawable.ic_download) }
-            if (done.isNotEmpty()) item { PlayShuffle({ ui.player.play(done) }, { ui.player.play(done.shuffled()) }, Modifier.padding(16.dp)) }
-            if (open.isNotEmpty()) {
-                item {
-                    SectionTitle("On the way") {
-                        if (saved.values.any { it.failed }) TextButton({ app.downloads.add(open) }, shapes = ButtonDefaults.shapes()) { Text("Try again") }
-                    }
-                }
-                songs(open) { status[open[it].id].orEmpty() }
-                if (done.isNotEmpty()) item { SectionTitle("Ready") }
-            }
-            songs(done)
-        }
-    }
-    if (removing) ConfirmDialog("Remove all downloads?", "This frees the space on this phone. You can still stream the music.", "Remove", { removing = false }) {
-        app.downloads.remove(saved.keys)
     }
 }
 

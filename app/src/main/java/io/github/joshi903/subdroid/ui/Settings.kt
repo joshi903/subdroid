@@ -121,9 +121,17 @@ fun SettingsScreen() {
             val stopOnClose by app.prefs.stopOnClose.collectAsStateWithLifecycle()
             val evenVolume by app.prefs.evenVolume.collectAsStateWithLifecycle()
             val mobileDownloads by app.prefs.mobileDownloads.collectAsStateWithLifecycle()
-            Setting("Even volume between songs", "Turns loud songs down and quiet ones up. Works best for songs with loudness data. The others are turned down by a typical amount.", evenVolume, 0, app.prefs::setEvenVolume)
-            Setting("Stop music when the app is closed", "Swiping Subdroid away from recent apps ends playback. Your queue and position are kept.", stopOnClose, 1, app.prefs::setStopOnClose)
-            Setting("Download on mobile data", "When this is off, downloads wait for Wi-Fi.", mobileDownloads, 2, app.prefs::setMobileDownloads)
+            val endless by app.prefs.endless.collectAsStateWithLifecycle()
+            val undoClose by app.prefs.undoClose.collectAsStateWithLifecycle()
+            Setting("Endless play", "When the queue ends, similar songs from the server keep playing. Without a connection, your downloads do.", endless, 0, 5, app.prefs::setEndless)
+            Setting("Even volume between songs", "Turns loud songs down and quiet ones up. Works best for songs with loudness data. The others are turned down by a typical amount.", evenVolume, 1, 5, app.prefs::setEvenVolume)
+            Setting("Stop music when the app is closed", "Swiping Subdroid away from recent apps ends playback. Your queue and position are kept.", stopOnClose, 2, 5, app.prefs::setStopOnClose)
+            Setting("Undo after closing the player", "Swiping the player away shows a short message that can bring it back.", undoClose, 3, 5, app.prefs::setUndoClose)
+            Setting("Download on mobile data", "When this is off, downloads wait for Wi-Fi.", mobileDownloads, 4, 5, app.prefs::setMobileDownloads)
+            SectionTitle("Updates")
+            UpdateStatus(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp))
+            val lookForUpdates by app.prefs.lookForUpdates.collectAsStateWithLifecycle()
+            Setting("Look for updates", "Asks GitHub once a day. Nothing is installed without your OK.", lookForUpdates, 0, 1, app.prefs::setLookForUpdates)
             SectionTitle("On this phone")
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Body("Likes, playlists, saved albums, history and the queue are stored only here. Subdroid never sends them to the server.")
@@ -152,12 +160,12 @@ fun SettingsScreen() {
     }
 }
 
-/** One of three switches in a group. */
+/** One of [count] switches in a group. */
 @Composable
-private fun Setting(title: String, text: String, on: Boolean, index: Int, onChange: (Boolean) -> Unit) = SegmentedListItem(
+private fun Setting(title: String, text: String, on: Boolean, index: Int, count: Int, onChange: (Boolean) -> Unit) = SegmentedListItem(
     checked = on,
     onCheckedChange = onChange,
-    shapes = ListItemDefaults.segmentedShapes(index, 3),
+    shapes = ListItemDefaults.segmentedShapes(index, count),
     modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp),
     supportingContent = { Text(text) },
     trailingContent = { Switch(on, onCheckedChange = null) },

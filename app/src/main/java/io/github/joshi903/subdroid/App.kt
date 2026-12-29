@@ -32,6 +32,8 @@ class App : Application() {
 
     lateinit var downloads: Downloads
         private set
+    lateinit var updates: Updates
+        private set
 
     /** Null while signed out. */
     var api by mutableStateOf<Api?>(null)
@@ -56,6 +58,7 @@ class App : Application() {
         store = Store(this, scope)
         api = prefs.session?.let { Api(http, it) }
         downloads = Downloads(this, scope, mediaDatabase)
+        updates = Updates(this, scope)
         SingletonImageLoader.setSafe {
             ImageLoader.Builder(it).components { add(OkHttpNetworkFetcherFactory(callFactory = { http })) }.build()
         }

@@ -5,7 +5,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,9 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
@@ -35,25 +40,32 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -62,8 +74,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import io.github.joshi903.subdroid.R
+import io.github.joshi903.subdroid.SONG_START_MS
 import io.github.joshi903.subdroid.Song
 import io.github.joshi903.subdroid.app
+import io.github.joshi903.subdroid.endlessFrom
+import kotlin.math.abs
 
 /** [onClose] is null when the player is a permanent side pane on large screens. */
 @Composable
@@ -99,16 +114,80 @@ private fun Stage(song: Song, showQueue: Boolean, modifier: Modifier) {
     val player = LocalUi.current.player
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     AnimatedContent(showQueue, modifier, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "stage") { queue ->
-        if (queue) QueueList() else Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+        if (queue) QueueList() else Box(Modifier.fillMaxSize().clipToBounds().padding(12.dp), contentAlignment = Alignment.Center) {
             val scale by animateFloatAsState(if (player.isPlaying) 1f else 0.9f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "cover")
             Box(Modifier.fillMaxSize().aspectRatio(1f, matchHeightConstraintsFirst = false), contentAlignment = Alignment.Center) {
                 Sonar(
                     song.id, player.isPlaying, MaterialTheme.colorScheme.tertiaryContainer,
                     Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale },
                 )
+                SwipeableCovers(song) { scale }
+            }
+        }
+    }
+}
+
+/** Swiping left brings in the next song's cover. Right starts the song over, or goes back during its first 5 seconds. */
+@Composable
+private fun SwipeableCovers(song: Song, scale: () -> Float) {
+    val player = LocalUi.current.player
+    val scope = rememberCoroutineScope()
+    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val drag = remember { Drag(0f, scope, spec) }
+    val haptics = LocalHapticFeedback.current
+    val swipeDistance = with(LocalDensity.current) { 100.dp.toPx() }
+    val gap = with(LocalDensity.current) { 48.dp.toPx() }
+    var width by remember { mutableFloatStateOf(0f) }
+    // What waits on the left: the song before this one, or this one again. Decided when the finger comes down.
+    var goesBack by remember { mutableStateOf(false) }
+    // After starting over, the cover that leaves to the right is still this song's.
+    var startedOver by remember { mutableStateOf(false) }
+
+    val before = player.queue.getOrNull(player.before)
+    val after = player.queue.getOrNull(player.after)
+    val covers = buildList {
+        if (goesBack && before != null) add(Triple(-1, player.before, before)) else if (!startedOver) add(Triple(-1, AGAIN, song))
+        add(Triple(0, player.index, song))
+        if (startedOver) add(Triple(1, AGAIN, song)) else if (after != null) add(Triple(1, player.after, after))
+    }
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { width = it.width + gap }.draggable(
+            rememberDraggableState { drag.moveTo(drag.offset + it, min = if (player.hasNext) Float.NEGATIVE_INFINITY else 0f) },
+            Orientation.Horizontal,
+            onDragStarted = {
+                goesBack = player.before >= 0 && player.positionMs <= SONG_START_MS
+                startedOver = false
+            },
+            onDragStopped = { velocity ->
+                // The song changes at once. Its cover is already under the finger and only has to settle.
+                if (abs(drag.offset) > swipeDistance) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    val next = drag.offset < 0
+                    when {
+                        next -> player.next()
+                        goesBack -> player.previousSong()
+                        else -> player.seek(0)
+                    }
+                    startedOver = !next && !goesBack
+                    goesBack = next
+                    drag.moveTo(drag.offset + if (next) width else -width, min = Float.NEGATIVE_INFINITY)
+                }
+                drag.settle(0f, velocity) { startedOver = false }
+            },
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        covers.forEach { (side, place, shown) ->
+            // Each cover keeps its picture while it moves over, so nothing loads or flashes on the way.
+            key(place) {
                 Cover(
-                    song.coverArt,
-                    Modifier.fillMaxSize(0.7f).graphicsLayer { scaleX = scale; scaleY = scale },
+                    shown.coverArt,
+                    Modifier.fillMaxSize(0.7f).graphicsLayer {
+                        translationX = drag.offset + side * width
+                        alpha = if (side == 0 || drag.offset * side < 0f) 1f else 0f
+                        scaleX = scale()
+                        scaleY = scale()
+                    },
                     MaterialTheme.shapes.extraLarge,
                     COVER_LARGE,
                 )
@@ -117,12 +196,62 @@ private fun Stage(song: Song, showQueue: Boolean, modifier: Modifier) {
     }
 }
 
+private const val AGAIN = -1
+
 @Composable
 private fun QueueList() {
     val player = LocalUi.current.player
     val state = rememberLazyListState(initialFirstVisibleItemIndex = player.index.coerceAtLeast(0))
-    ReorderableSongs(player.queue, player::move, Modifier.fillMaxSize(), state, PaddingValues(vertical = 8.dp)) { i, count, song, handle ->
+    val queue = player.queue
+    val from = endlessFrom(queue.size, player.index) { queue[it].suggested }
+    val chosen = remember(queue, from) { queue.take(from) }
+    val upcoming = remember(queue, from) { queue.drop(from).keyed() }
+    val endless by app.prefs.endless.collectAsStateWithLifecycle()
+    ReorderableSongs(
+        chosen, player::move, Modifier.fillMaxSize(), state, PaddingValues(vertical = 8.dp),
+        footer = {
+            item("endless") {
+                val seed = chosen.findLast { !it.suggested } ?: chosen.lastOrNull()
+                // Without a connection, the songs come from the downloads, whatever their genre.
+                val genre = seed?.genre?.takeIf { g -> upcoming.isEmpty() || upcoming.any { it.second.genre == g } }
+                EndlessPlay(
+                    endless,
+                    when {
+                        player.repeatMode != Player.REPEAT_MODE_OFF -> "Waits while repeat is on"
+                        !endless -> "The music stops after the last song"
+                        genre != null -> "More $genre when the queue ends"
+                        else -> "Similar songs when the queue ends"
+                    },
+                    Modifier.animateItem(),
+                )
+            }
+            itemsIndexed(upcoming, key = { _, it -> "endless-${it.first}" }) { i, (_, song) ->
+                val remove = { player.remove(from + i) }
+                SongRow(
+                    song, i, upcoming.size, Modifier.animateItem(), onRemove = remove,
+                    trailing = { IconButton(remove, shapes = IconButtonDefaults.shapes()) { Icon(R.drawable.ic_close, "Remove ${song.title}") } },
+                ) { player.jumpTo(from + i) }
+            }
+        },
+    ) { i, count, song, handle ->
         SongRow(song, i, count, trailing = handle, onRemove = { player.remove(i) }) { player.jumpTo(i) }
+    }
+}
+
+@Composable
+private fun EndlessPlay(on: Boolean, text: String, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(c.tertiaryContainer)
+            .toggleable(on, role = Role.Switch, onValueChange = app.prefs::setEndless).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Endless play", color = c.onTertiaryContainer, style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(text, color = c.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
+        }
+        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = c.onTertiaryContainer, checkedThumbColor = c.tertiaryContainer))
     }
 }
 

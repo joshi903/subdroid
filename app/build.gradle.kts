@@ -13,8 +13,17 @@ android {
         applicationId = "io.github.joshi903.subdroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
+
+        // The device test of the updater has its own release page, and builds the version to update to.
+        val releases = providers.gradleProperty("releases").orNull
+        buildConfigField("String", "RELEASES", "\"${releases ?: "https://api.github.com/repos/joshi903/subdroid/releases/latest"}\"")
+        manifestPlaceholders["cleartext"] = "${releases != null}"
+        providers.gradleProperty("nextVersion").orNull?.let {
+            versionCode = 1000
+            versionName = it
+        }
     }
     // Set SUBDROID_KEYSTORE and SUBDROID_KEYSTORE_PASSWORD for an APK that can update an installed one.
     val keystore = providers.environmentVariable("SUBDROID_KEYSTORE").orNull
@@ -32,7 +41,10 @@ android {
             signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
         }
     }
-    buildFeatures.compose = true
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     androidResources.localeFilters += "en"
     lint.disable += "UnsafeOptInUsageError" // Media3 marks most of its player setup as unstable
 }
