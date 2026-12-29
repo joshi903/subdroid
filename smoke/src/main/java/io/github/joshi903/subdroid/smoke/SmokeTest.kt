@@ -173,9 +173,13 @@ class SmokeTest {
         return bar
     }
 
+    /** The times next to the seek bar, but not the one in the status bar. */
+    private val clock = By.pkg(PKG).text(Pattern.compile("(\\d+:)?\\d+:\\d\\d"))
+
     /** Seconds shown at the left of the seek bar, e.g. "1:23". */
     private fun shownSeconds(): Int {
-        val clocks = device.findObjects(By.text(Pattern.compile("(\\d+:)?\\d+:\\d\\d")))
+        readAgain()
+        val clocks = device.findObjects(clock)
         return clocks.minBy { it.visibleBounds.left }.text.split(":").fold(0) { total, part -> total * 60 + part.toInt() }
     }
 
@@ -266,7 +270,7 @@ class SmokeTest {
         seekTo(0.7f)
         Thread.sleep(3000)
         assertPlaying("after seeking in a live transcode")
-        val total = device.findObjects(By.text(Pattern.compile("(\\d+:)?\\d+:\\d\\d"))).maxBy { it.visibleBounds.left }
+        val total = device.findObjects(clock).maxBy { it.visibleBounds.left }
             .text.split(":").fold(0) { t, p -> t * 60 + p.toInt() }
         val (_, position) = playback()
         assertTrue("Seek landed at $position ms of $total s", position > total * 500L)
