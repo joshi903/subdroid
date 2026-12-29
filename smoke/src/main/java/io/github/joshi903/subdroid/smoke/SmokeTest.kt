@@ -376,6 +376,279 @@ class SmokeTest {
         shot("66-first")
     }
 
+    /** An album with four songs, always the same. Leaves its page open. */
+    private fun openFixedAlbum() {
+        tapTab("Search")
+        find(By.clazz("android.widget.EditText")).text = "zelda europe promo"
+        tap(By.text("Albums"))
+        tap(By.text(Pattern.compile("Hyrule.*Europe Promo.*")))
+        find(By.text("Play"))
+    }
+
+    /** Title of the current song, as the system sees it. */
+    private fun playingTitle(): String {
+        val mine = device.executeShellCommand("dumpsys media_session").substringAfter("package=$PKG", "")
+        return Regex("description=(.*)").find(mine)?.groupValues?.get(1).orEmpty()
+    }
+
+    private fun waitFor(what: String, seconds: Int = 60, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + seconds * 1000L
+        while (!condition()) {
+            if (System.currentTimeMillis() > end) {
+                shot("missing")
+                throw AssertionError("Didn't happen: $what")
+            }
+            Thread.sleep(500)
+        }
+    }
+
+    /** Works like the mini player: left is the next song, right starts over or goes back. */
+    @Test
+    fun swipingTheCover() {
+        tap(By.text("Connect"))
+        openFixedAlbum()
+        tap(By.text("Play"))
+        assertPlaying("before swiping")
+        tap(By.desc(starts("Now playing:")))
+        find(By.desc("Song position"))
+        Thread.sleep(2000)
+        val y = device.displayHeight * 35 / 100
+        val far = device.displayWidth * 6 / 10
+        fun swipe(by: Int) {
+            device.swipe(device.displayWidth / 2 - by / 2, y, device.displayWidth / 2 + by / 2, y, 30)
+            Thread.sleep(2500)
+        }
+        fun pause() {
+            tap(By.desc("Pause"))
+            find(By.desc("Play"))
+        }
+        val first = playingTitle()
+        swipe(-device.displayWidth / 8)
+        assertEquals("A small tug must not skip", first, playingTitle())
+        swipe(-far)
+        val second = playingTitle()
+        assertTrue("Left must play the next song", second != first)
+        shot("70-next-cover")
+
+        assertPlaying("the next song")
+        waitFor("8 seconds of music") { playback().second >= 8000 }
+        pause()
+        swipe(far)
+        assertEquals("Right must stay on a song that played for a while", second, playingTitle())
+        assertTrue("Right must start the song over, not leave it at ${playback().second} ms", playback().second < 1000)
+        shot("71-started-over")
+        swipe(far)
+        assertEquals("Right must go back at the start of a song", first, playingTitle())
+        swipe(far)
+        assertEquals("There is nothing before the first song", first, playingTitle())
+        shot("72-first-cover")
+
+        // Dragging down still closes the player, also when starting on the cover.
+        device.swipe(device.displayWidth / 2, y, device.displayWidth / 2, device.displayHeight * 9 / 10, 40)
+        assertTrue("Player stays open", device.wait(Until.gone(By.desc("Close player")), 10_000))
+    }
+
+    private fun swipeMiniPlayerAway() {
+        val mini = find(By.desc(starts("Now playing:"))).visibleBounds
+        device.swipe(mini.centerX(), mini.centerY(), mini.centerX(), device.displayHeight - 5, 40)
+        assertTrue("Mini player still there", device.wait(Until.gone(By.desc(starts("Now playing:"))), 15_000))
+    }
+
+    @Test
+    fun undoAfterClosingThePlayer() {
+        tap(By.text("Connect"))
+        openFixedAlbum()
+        tap(By.text("Play"))
+        assertPlaying("before closing")
+        tap(By.desc("Next song"))
+        assertPlaying("the second song")
+        waitFor("5 seconds of music") { playback().second >= 5000 }
+        val song = find(By.desc(starts("Now playing:"))).contentDescription
+        val position = playback().second
+        swipeMiniPlayerAway()
+        find(By.text("Player closed"), 5)
+        device.takeScreenshot(File(shots, "75-undo.png").also { shots.mkdirs() })
+        tap(By.text("Undo"))
+        find(By.desc(song))
+        assertPlaying("after undoing")
+        assertTrue("It continues at ${playback().second} ms, not after $position ms", playback().second >= position)
+        shot("76-undone")
+
+        // Without an answer, the message leaves and the queue stays empty.
+        swipeMiniPlayerAway()
+        find(By.text("Player closed"), 5)
+        assertTrue("The message stays", device.wait(Until.gone(By.text("Player closed")), 40_000))
+
+        tapTab("Home")
+        tap(By.desc("Settings"))
+        scrollTo("Undo after closing the player").click()
+        find(By.checked(false).hasDescendant(By.text("Undo after closing the player")))
+        shot("77-undo-off")
+        tap(By.desc("Back"))
+        tap(By.text("Shuffle everything"))
+        assertPlaying("before closing without undo")
+        swipeMiniPlayerAway()
+        assertTrue("The message must stay away", device.wait(Until.findObject(By.text("Player closed")), 4000) == null)
+    }
+
+    @Test
+    fun endlessPlay() {
+        tap(By.text("Connect"))
+        openFixedAlbum()
+        tap(By.text("Play"))
+        assertPlaying("the album")
+        val album = mutableSetOf(playingTitle())
+        tap(By.desc(starts("Now playing:")))
+        tap(By.desc("Next song"))
+        assertPlaying("the second song")
+        album += playingTitle()
+        tap(By.desc("Queue"))
+        find(By.text("More Game when the queue ends"))
+        val offered = find(By.desc(starts("Remove "))).contentDescription
+        shot("80-endless")
+        tap(By.desc(offered))
+        assertTrue("The removed song is still there", device.wait(Until.gone(By.desc(offered)), 10_000))
+
+        tap(By.text("Endless play"))
+        find(By.text("The music stops after the last song"))
+        assertTrue("Songs are still lined up", device.wait(Until.gone(By.desc(starts("Remove "))), 10_000))
+        shot("81-endless-off")
+        tap(By.text("Endless play"))
+        find(By.desc(starts("Remove ")))
+
+        // The end of the queue isn't the end of the music.
+        repeat(2) {
+            tap(By.desc("Next song"))
+            assertPlaying("album song ${it + 3}")
+            album += playingTitle()
+        }
+        assertEquals("$album", 4, album.size)
+        seekTo(0.97f)
+        waitFor("a song after the album", 120) { playingTitle().let { it.isNotEmpty() && it !in album } }
+        assertPlaying("after the end of the queue")
+        shot("82-after-the-end")
+    }
+
+    @Test
+    fun partlyDownloaded() {
+        tap(By.text("Connect"))
+        openFixedAlbum()
+        tap(By.desc("Add album to playlist"))
+        tap(By.text("New playlist"))
+        find(By.clazz("android.widget.EditText")).text = "Hyrule"
+        tap(By.text("Create"))
+        val menu = device.findObjects(By.desc(starts("More options for"))).ifEmpty { listOf(find(By.desc(starts("More options for")))) }.first()
+        val title = menu.contentDescription.removePrefix("More options for ")
+        menu.click()
+        tap(By.text("Download"))
+
+        tapTab("Library")
+        tap(By.text("Downloads"))
+        find(By.text(Pattern.compile("1 song • .*")), 120)
+        find(By.text(title))
+        shot("85-songs")
+        tap(By.text("Albums"))
+        find(By.text("1 of 4 songs"))
+        shot("86-albums")
+        tap(By.text("1 of 4 songs"))
+        find(By.text("1 of 4 songs downloaded"))
+        find(By.text("3 more songs in this album"))
+        shot("87-album")
+        tap(By.desc("Back"))
+        tap(By.text("Playlists"))
+        shot("88-playlists")
+        tap(By.text("Hyrule"))
+        find(By.text("3 more songs in this playlist"))
+        shot("89-playlist")
+        tap(By.text("Download"))
+        find(By.text(starts("4 songs downloaded • ")), 240)
+        assertTrue("Something is still missing", device.findObject(By.text(starts("3 more"))) == null)
+        tap(By.desc("Back"))
+        tap(By.text("Albums"))
+        find(By.desc("Complete"))
+        shot("90-complete")
+
+        // Without a connection, endless play goes on with the downloads.
+        device.executeShellCommand("cmd connectivity airplane-mode enable")
+        try {
+            Thread.sleep(5000)
+            tap(By.text("4 songs"))
+            find(By.text("4 songs downloaded"))
+            tap(By.text("Play"))
+            assertPlaying("a downloaded album without a connection")
+            tap(By.desc(starts("Now playing:")))
+            repeat(3) { tap(By.desc("Next song")); Thread.sleep(1500) }
+            val last = playingTitle()
+            tap(By.desc("Queue"))
+            find(By.desc(starts("Remove ")))
+            shot("91-endless-offline")
+            tap(By.desc("Next song"))
+            waitFor("another download") { playingTitle() != last }
+            assertPlaying("another download without a connection")
+        } finally {
+            device.executeShellCommand("cmd connectivity airplane-mode disable")
+        }
+    }
+
+    /** CI serves a newer version of the app for this one, see smoke.sh. Android's own screens ask before installing it. */
+    @Test
+    fun updating() {
+        fun version() = Regex("versionName=(\\S+)").find(device.executeShellCommand("dumpsys package $PKG"))?.groupValues?.get(1)
+        val old = version()
+        tap(By.text("Connect"))
+        find(By.text("Subdroid 99.0.0"))
+        shot("95-update-card")
+        tap(By.desc("Not now"))
+        assertTrue("The card stays", device.wait(Until.gone(By.text("Subdroid 99.0.0")), 10_000))
+
+        tap(By.desc("Settings"))
+        scrollTo("Look for updates")
+        find(By.text("Subdroid $old"))
+        find(By.text("99.0.0 is ready"))
+        shot("96-update-settings")
+        tap(By.text("See what's new"))
+        find(By.text("A test release"))
+        shot("97-whats-new")
+        tap(By.text("Update"))
+
+        val installer = Pattern.compile(".*packageinstaller")
+        val end = System.currentTimeMillis() + 240_000
+        var step = 0
+        while (version() == old) {
+            if (System.currentTimeMillis() > end) {
+                shot("missing")
+                throw AssertionError("Still version $old")
+            }
+            if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            val source = device.findObject(By.text("Allow from this source"))
+            val button = device.findObject(By.pkg(installer).text("Settings")) ?: device.findObject(By.pkg(installer).text("Update"))
+            try {
+                if (source != null) {
+                    shot("98-step-${step++}")
+                    source.click()
+                    Thread.sleep(2000)
+                    device.pressBack()
+                } else if (button != null) {
+                    shot("98-step-${step++}")
+                    button.click()
+                }
+            } catch (_: androidx.test.uiautomator.StaleObjectException) {
+            }
+            Thread.sleep(2000)
+        }
+        assertEquals("99.0.0", version())
+        shot("99-installed")
+
+        // Still signed in, and nothing left to update.
+        launch()
+        find(By.text("Shuffle everything"))
+        tap(By.desc("Settings"))
+        scrollTo("Look for updates")
+        find(By.text("Subdroid 99.0.0"))
+        find(By.text("Up to date"))
+        shot("99-new-version")
+    }
+
     @Test
     fun downloadsAndVolume() {
         tap(By.text("Connect"))
