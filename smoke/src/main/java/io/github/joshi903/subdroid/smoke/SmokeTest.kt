@@ -58,11 +58,15 @@ class SmokeTest {
         device.findObject(By.text("Wait"))?.click()
     }
 
+    /** On a slow emulator, UI Automator misses updates and keeps searching an old copy of the screen. */
+    private fun readAgain() {
+        if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+    }
+
     private fun find(what: BySelector, seconds: Int = 40): UiObject2 {
         val end = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < end) {
-            // On a slow emulator, UI Automator misses updates and keeps searching an old copy of the screen.
-            if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            readAgain()
             device.wait(Until.findObject(what), 2000)?.let { return it }
             dismissSystemDialog()
         }
@@ -126,14 +130,16 @@ class SmokeTest {
         find(By.text("Play"))
     }
 
-    /** Scrolls down to a setting. */
+    /** Scrolls down to a setting, and back up if a slow emulator went past it. */
     private fun scrollTo(text: String): UiObject2 {
         find(By.text("On Wi-Fi"))
-        repeat(6) {
+        repeat(12) {
+            readAgain()
             // Clear of the mini player and the navigation bar.
             val found = device.findObject(By.text(text))
             if (found != null && found.visibleBounds.bottom < device.displayHeight * 0.75) return found
-            device.swipe(device.displayWidth / 2, device.displayHeight * 6 / 10, device.displayWidth / 2, device.displayHeight * 3 / 10, 40)
+            val (from, to) = if (it < 6) 6 to 3 else 3 to 6
+            device.swipe(device.displayWidth / 2, device.displayHeight * from / 10, device.displayWidth / 2, device.displayHeight * to / 10, 40)
             Thread.sleep(1000)
         }
         return find(By.text(text), 5)
@@ -631,7 +637,7 @@ class SmokeTest {
                 shot("missing")
                 throw AssertionError("Still version $old")
             }
-            if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            readAgain()
             val source = device.findObject(By.text("Allow from this source"))
             val button = device.findObject(By.pkg(installer).text("Settings")) ?: device.findObject(By.pkg(installer).text("Update"))
             try {
