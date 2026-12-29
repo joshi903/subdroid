@@ -47,6 +47,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 4 # the demo server answers one after another, and it's there for everyone
       matrix: { test: "${{ fromJSON(inputs.tests || '[\"listening\", \"transcodedQuality\", \"closingTheApp\", \"downloadsAndVolume\", \"draggingThePlayer\", \"tabsLeadToTheirFirstPage\", \"swipingTheMiniPlayerAway\", \"swipingTheMiniPlayerSideways\", \"swipingTheCover\", \"undoAfterClosingThePlayer\", \"endlessPlay\", \"partlyDownloaded\", \"updating\", \"wrongPasswordAndLargeScreen\"]') }}" }
     steps:
       - uses: actions/checkout@v4

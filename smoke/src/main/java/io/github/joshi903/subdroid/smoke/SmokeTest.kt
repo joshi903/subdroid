@@ -150,7 +150,7 @@ class SmokeTest {
 
     private fun assertPlaying(context: String) {
         Thread.sleep(1500) // the last tap may not have reached the player yet
-        val end = System.currentTimeMillis() + 45_000
+        val end = System.currentTimeMillis() + 90_000 // the server is slow when it's busy
         var state = playback().first
         while (state != 3 && System.currentTimeMillis() < end) {
             Thread.sleep(500)
